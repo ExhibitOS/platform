@@ -4,7 +4,9 @@ import type * as Three from 'three';
 type Role = Readonly<{key: string; branch: string}>;
 type DrawRoots = readonly Three.Mesh[];
 type SettledRole = Readonly<Role & {roots: DrawRoots}>;
-export type RegisterStaticShadowRole = (role: Role, read: () => DrawRoots | undefined) => void;
+export type StaticShadowRoleStatus = 'verified' | 'failed' | 'deferred';
+export type RegisterStaticShadowRole = (role: Role, read: () => DrawRoots | undefined,
+  status?: () => StaticShadowRoleStatus) => void;
 
 /** An export-only owner supplies the independently declared role/branch set. */
 export function createStaticShadowRealization<T extends object>(
@@ -19,6 +21,7 @@ export function createStaticShadowRealization<T extends object>(
     expected.set(key, branch);
   }
   const outcomes = new Map<string, () => DrawRoots | undefined>();
+  const statuses = new Map<string, () => StaticShadowRoleStatus>();
   let leaseCurrent: (() => boolean) | undefined;
   return {
     attach(actualSource: T, mounted: () => boolean): RegisterStaticShadowRole | undefined {
@@ -27,10 +30,18 @@ export function createStaticShadowRealization<T extends object>(
         return;
       }
       leaseCurrent = mounted;
-      return ({key, branch}, read) => {
+      return ({key, branch}, read, status) => {
         if (expected.get(key) !== branch || outcomes.has(key)) refused = true;
-        else outcomes.set(key, read);
+        else {
+          outcomes.set(key, read);
+          if (status) statuses.set(key, status);
+        }
       };
+    },
+    readStatuses() {
+      if (refused || !isCurrent() || !leaseCurrent?.()) return;
+      const result = [...statuses].map(([key, read]) => ({key, status: read()}));
+      if (!refused && isCurrent() && leaseCurrent()) return result;
     },
     // This closes the role roster only. Draw/material coverage is verified by
     // the subsequent encoder against these exact live producer references.
@@ -69,6 +80,24 @@ export function observeStaticShadowRoots(
       if (now[index] !== root || root.parent !== parent || !root.visible || root.children.length ||
         !(root instanceof three.Mesh) || Array.isArray(root.material) && !root.material.length) return;
       meshes.push(root);
+    }
+    return meshes;
+  };
+}
+
+export function observeStaticShadowSubtree(three: typeof Three, model: Three.Object3D) {
+  const topology = new Map<Three.Object3D, readonly Three.Object3D[]>();
+  const meshes: Three.Mesh[] = [];
+  for (const node of model.getObjectsByProperty('visible', true)) {
+    if (node instanceof three.Mesh) meshes.push(node);
+    else if (!(node instanceof three.Group) && node.constructor !== three.Object3D) return;
+    topology.set(node, [...node.children]);
+  }
+  if (!meshes.length || [...topology.values()].some(children => children.some(child => !topology.has(child)))) return;
+  return () => {
+    for (const [node, children] of topology) {
+      if (!node.visible || node.children.length !== children.length ||
+        children.some((child, index) => child.parent !== node || node.children[index] !== child)) return;
     }
     return meshes;
   };

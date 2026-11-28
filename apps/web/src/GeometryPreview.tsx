@@ -93,6 +93,7 @@ import {installBenches} from './bench-renderer';
 import {benchesFor,experienceFor,furnishingsFor,furnishingWalkingCollisionLookup,type WorkspaceBenchVisual} from '@exhibitos/studio-contract';
 import {installDecor} from './installation-renderer';
 import {registerInstallationShadowRoles} from './viewer/static-shadow-installations';
+import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
 import { embeddedPNGManager } from './embedded-glb.js';
@@ -1904,6 +1905,7 @@ export function GeometryPreview({
         cachedOriginalKey=undefined;
       };
       let cacheHits = 0;
+      const bakedPlacementAssets=registerShadowRole?new WeakMap<Object3D,string>():undefined;
       const closedBoxArtworkSources=closedBoxDepth?new WeakMap<InstanceType<typeof three.Object3D>,ClosedBoxPublicationMember>():undefined;
       const decodedResources = new Map<
         InstanceType<typeof three.Object3D>,
@@ -2049,7 +2051,7 @@ export function GeometryPreview({
         try {
           let object: InstanceType<typeof three.Object3D>;
           let retainedModelBytes=0,decodeBackingReleased=false;
-          let boxMember:ClosedBoxPublicationMember|undefined;
+          let boxMember:ClosedBoxPublicationMember|undefined, verifiedPlacementAsset:string|undefined;
           if (artwork.artworkType === "image") {
             const sourceSize=imageBudget?checkImageDecode(bytes!,artwork,inventory,imageBudget):undefined;
             let imageWidth=0,imageHeight=0;
@@ -2134,13 +2136,20 @@ export function GeometryPreview({
               throw Error("DISPOSED");
             }
             object = gltf.scene;
-            if(!acquiredModel&&!gltf.animations.length&&publicSource&&closedBoxSource&&closedBoxDepth?.couldBeBox(object)){
-              const identity={publicationId:publicSource.publicationId,revisionSha256:publicSource.revisionSha256,
-                assetId:inventory.id,sha256:inventory.sha256,bytes:inventory.bytes};
-              const member=Object.freeze({publicationId:identity.publicationId,publicationRevision:identity.revisionSha256,
-                assetId:identity.assetId,sha256:identity.sha256,bytes:identity.bytes,artworkRevisionId:artwork.revisionId});
-              const current=closedBoxSource(member);
-              if(current?.()&&await isVerifiedPublicationGlb(bytes,identity).catch(()=>false)&&!signal.aborted&&current())boxMember=member;
+            if(!acquiredModel&&!gltf.animations.length&&publicSource){
+              const exactPlacement=!!bakedPlacementAssets&&inventory.id===artwork.primaryAssetId;
+              const box=closedBoxSource&&closedBoxDepth?.couldBeBox(object);
+              if(exactPlacement||box){
+                const identity={publicationId:publicSource.publicationId,revisionSha256:publicSource.revisionSha256,
+                  assetId:inventory.id,sha256:inventory.sha256,bytes:inventory.bytes};
+                const member=Object.freeze({publicationId:identity.publicationId,publicationRevision:identity.revisionSha256,
+                  assetId:identity.assetId,sha256:identity.sha256,bytes:identity.bytes,artworkRevisionId:artwork.revisionId});
+                const current=box?closedBoxSource?.(member):undefined;
+                if((exactPlacement||current?.())&&await isVerifiedPublicationGlb(bytes,identity).catch(()=>false)&&!signal.aborted){
+                  if(current?.())boxMember=member;
+                  if(exactPlacement)verifiedPlacementAsset=inventory.id;
+                }
+              }
             }
           }
           let triangles = 0,
@@ -2200,6 +2209,7 @@ export function GeometryPreview({
           };
           decodedResources.set(object, resources);
           if(boxMember)closedBoxArtworkSources?.set(object,boxMember);
+          if(verifiedPlacementAsset)bakedPlacementAssets?.set(object,verifiedPlacementAsset);
           return object;
         } catch (error) {
           if(ordinaryBacking){
@@ -2352,6 +2362,23 @@ export function GeometryPreview({
           failed = new Set<string>();
         const desired = new Map<string, string>();
         const pending=new Map<string,string>(), transitions=new Map<string,DetailTransition>(), retryAfter=new Map<string,number>(), awaySince=new Map<string,number>();
+        const shadowPlacements=registerShadowRole?new Map<string,ReturnType<typeof observeStaticShadowPlacement>>():undefined;
+        if(registerShadowRole&&shadowPlacements){
+          for(const placement of document.placements){
+            const id=placement.id.toLowerCase(),group=placements.get(id),room=rooms.get(placement.roomId.toLowerCase());
+            const art=arts.find(artwork=>artwork.revisionId===placement.artworkRevisionId);
+            const asset=art?.assets.find(member=>member.id===placement.assetId&&member.id===art.primaryAssetId&&member.mime==='model/gltf-binary');
+            if(!art||!asset||!group||!room||art.artworkType==='image')continue;
+            const observation=observeStaticShadowPlacement(three,group,room,model,()=>{
+              if(artworkReleaseFailure||publicDisplayStopped)return 'failed';
+              if(pending.has(art.revisionId))return 'deferred';
+              if(failed.has(art.revisionId))return 'failed';
+              return active.has(art.revisionId)?'ready':'deferred';
+            });
+            shadowPlacements.set(id,observation);
+            registerShadowRole({key:`placement/${id}/artwork`,branch:'ordinary-primary-glb'},observation.read,observation.status);
+          }
+        }
         const attention=new ArtworkAttention();
         const prepared=new Map<string,{artId:string;object:InstanceType<typeof three.Object3D>;lastUseful:number}>();
         // Keep only the verified header cost when expendable encoded bytes are
@@ -2957,6 +2984,12 @@ export function GeometryPreview({
                     };
                   });
                   group.add(clone);
+                  const placementAsset=bakedPlacementAssets?.get(object);
+                  if(placementAsset&&placementAsset===p.assetId){
+                    shadowPlacements?.get(p.id.toLowerCase())?.attach(clone,()=>
+                      !disposed&&!gpuLost&&!publicDisplayStopped&&!abort.signal.aborted&&
+                      active.get(art.revisionId)===placementAsset&&objects.get(art.revisionId)===object);
+                  }
                   const member=closedBoxArtworkSources?.get(object);
                   if(closedBoxDepth&&member?.assetId===p.assetId&&member.artworkRevisionId===p.artworkRevisionId){
                     const current=closedBoxSource?.(member,p);

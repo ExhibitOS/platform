@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import * as three from 'three';
+import {expect,test} from 'vitest';
+import {artifactMetricModel,centerMetricModel} from './metric-model';
+import {observeStaticShadowPlacement} from './static-shadow-placement';
+import {createStaticShadowRealization} from './static-shadow-realization';
+
+test('ordinary centered attachment must match its verified generation, pose and hierarchy',()=>{
+ const model=new three.Group(),room=new three.Group(),group=new three.Group(),source=new three.Group();
+ const geometry=new three.BoxGeometry(1,1,1),material=new three.MeshStandardMaterial();
+ const mesh=new three.Mesh(geometry,material);mesh.position.x=4;source.add(mesh);
+ const centered=centerMetricModel(three,source).object;
+ const artwork=artifactMetricModel(three,centered,{position:[1,0,0],rotation:[0,0,0,1],scale:[1,1,1]}).object;
+ model.add(room);room.add(group);room.position.x=10;group.position.x=2;
+ let load:'ready'|'failed'|'deferred'='deferred',current=true;
+ const observation=observeStaticShadowPlacement(three,group,room,model,()=>load);
+ const saved={};
+ const key='placement/generated/artwork';
+ const scope=createStaticShadowRealization(saved,[{key,branch:'ordinary-primary-glb'}],()=>true);
+ scope.attach(saved,()=>true)!({key,branch:'ordinary-primary-glb'},observation.read,observation.status);
+ expect(scope.readStatuses()).toEqual([{key,status:'deferred'}]);
+ expect(scope.read()).toBeUndefined();
+ load='failed';
+ expect(scope.readStatuses()).toEqual([{key,status:'failed'}]);
+ load='ready';
+ expect(scope.read()).toBeUndefined();
+ const clone=artwork.clone(true);
+ group.add(clone);observation.attach(clone,()=>current);
+ expect(scope.readStatuses()).toEqual([{key,status:'verified'}]);
+ const [draw]=scope.read()![0]!.roots;
+ expect(draw!.getWorldPosition(new three.Vector3()).toArray()).toEqual([13,0,0]);
+ group.position.x++;
+ expect(scope.read()).toBeUndefined();
+ group.position.x--;
+ current=false;
+ expect(scope.read()).toBeUndefined();
+ current=true;
+ expect(scope.read()).toBeDefined();
+ group.clear();group.add(artwork);
+ expect(scope.read()).toBeUndefined();
+ observation.attach(artwork,()=>true);
+ expect(scope.readStatuses()).toEqual([{key,status:'failed'}]);
+ geometry.dispose();material.dispose();
+});
