@@ -20,12 +20,12 @@ async function readRegular(root,path,limit,cancelled,checkRoot){
  try{const stat=await handle.stat();if(!stat.isFile()||stat.size>limit)fail();const bytes=Buffer.alloc(stat.size);let offset=0;while(offset<bytes.length){if(cancelled())throw Error('REFRESH_CANCELLED');const {bytesRead}=await handle.read(bytes,offset,Math.min(bytes.length-offset,1024*1024),offset);if(!bytesRead)fail();offset+=bytesRead;}const after=await handle.stat();if(after.size!==stat.size)fail();if(checkRoot)await checkRoot();return bytes;}finally{await handle.close();}
 }
 
-async function verifyTree(root,{sourceManifestSha256,indexSha256,publicationId,revisionSha256},cancelled,checkRoot){
+async function verifyTree(root,{sourceManifestSha256,indexSha256,publicationId,revisionSha256},cancelled,checkRoot,rejectPath){
  if(!sha.test(sourceManifestSha256)||!sha.test(indexSha256)||!sha.test(revisionSha256))fail();
  const manifestBytes=await readRegular(root,'static-export-manifest.json',2*1024*1024,cancelled,checkRoot);if(digest(manifestBytes)!==sourceManifestSha256)fail();
  let manifest;try{manifest=JSON.parse(manifestBytes);}catch{fail();}
  if(manifest.format!=='exhibitos-static-publication-v1'||manifest.publicationId!==publicationId||manifest.revisionSha256!==revisionSha256||manifest.indexSha256!==indexSha256||!Array.isArray(manifest.files)||manifest.files.length>20000)fail();
- let total=0;const entries=new Map();for(const entry of manifest.files){if(!safe(entry.path)||entry.path==='static-export-manifest.json'||entries.has(entry.path)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>25*1024*1024||!sha.test(entry.sha256))fail();total+=entry.bytes;if(total>512*1024*1024)fail();entries.set(entry.path,entry);}
+ let total=0;const entries=new Map();for(const entry of manifest.files){if(!safe(entry.path)||rejectPath?.(entry.path)||entry.path==='static-export-manifest.json'||entries.has(entry.path)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>25*1024*1024||!sha.test(entry.sha256))fail();total+=entry.bytes;if(total>512*1024*1024)fail();entries.set(entry.path,entry);}
  if(entries.get('static-publication-index.json')?.sha256!==indexSha256)fail();
  const pending=new Set(entries.keys());
  const directories=new Set([...entries.keys()].flatMap(path=>{const parts=path.split('/');return parts.slice(0,-1).map((_,i)=>parts.slice(0,i+1).join('/'));}));
@@ -47,6 +47,8 @@ export async function localStaticPublicationSource(request,{cancelled=()=>false}
 
 const uint64=value=>typeof value==='string'&&/^[1-9][0-9]{0,19}$/.test(value)&&BigInt(value)<=0xffffffffffffffffn;
 const exactKeys=(value,keys)=>value&&typeof value==='object'&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+// Paths have passed the ASCII-only safe check before applying this reservation.
+const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()==='local-static-shadow';
 
 /** Verify the complete base of a Native-owned ordinary export. The owner
  * starts a dedicated worker in the held stage directory and keeps all writers
@@ -68,7 +70,8 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
       BigInt.asUintN(64,stat.dev).toString()!==device||BigInt.asUintN(64,stat.ino).toString()!==inode)fail();
  };
  const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
- const {entries,read}=await verifyTree('.',basePins,cancelled,checkRoot);
+ const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedShadowPath);
+ const {entries,read}=await verifyBase();
  if(!entries.has('index.html')||entries.has('studio.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
  let bodySha256;
  try{
@@ -84,7 +87,7 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  const source=Object.freeze({publicationId,revisionSha256,indexSha256,bodySha256});
  // Exact manifest equality also preserves the checked index/body join. This
  // stays in the same held cwd; the owner must keep it immutable until commit.
- const revalidate=async()=>{await verifyTree('.',basePins,cancelled,checkRoot);};
+ const revalidate=async()=>{await verifyBase();};
  // The caller can enumerate but cannot mutate the manifest witnesses used by read.
  return Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
   entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});

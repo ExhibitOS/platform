@@ -29,7 +29,7 @@ test('cancellation stops source admission',async()=>{const f=await fixture();try
 
 test('content equality rejects changed and unclassified paths while allowing shell changes',()=>{const entries=new Map([['static-publication-index.json',{bytes:1,sha256:'a'}],['data/x.bin',{bytes:2,sha256:'b'}],['index.html',{bytes:1,sha256:'old'}]]);const generated=[{path:'static-publication-index.json',bytes:1,sha256:'a'},{path:'data/x.bin',bytes:2,sha256:'b'},{path:'index.html',bytes:10,sha256:'new'}];assert.doesNotThrow(()=>assertSamePublicationContent(entries,generated));assert.throws(()=>assertSamePublicationContent(entries,generated.map(x=>x.path==='data/x.bin'?{...x,sha256:'c'}:x)),/REFRESH_CONTENT_CHANGED/);assert.throws(()=>assertSamePublicationContent(entries,[...generated,{path:'unknown/artwork.bin',bytes:1,sha256:'x'}]),/REFRESH_CONTENT_UNCLASSIFIED/);});
 
-test('ordinary base stage stays bound to its cwd across replacement of the former pathname',async()=>{
+test('ordinary base stage stays bound to its cwd and excludes the reserved shadow namespace',async()=>{
  const parent=await mkdtemp(join(tmpdir(),'exhibitos-base-stage-test-'));
  const root=join(parent,'stage'),moved=join(parent,'held');
  try{
@@ -51,10 +51,11 @@ test('ordinary base stage stays bound to its cwd across replacement of the forme
   const sourceURL=new URL('./local-static-publication-source.mjs',import.meta.url).href;
   const child=async()=>{
    const assert=(await import('node:assert/strict')).default;
-   const {mkdir,rename,writeFile,symlink,rm}=await import('node:fs/promises');
-   const {join}=await import('node:path');
+   const {mkdir,rename,readFile,writeFile,symlink,rm}=await import('node:fs/promises');
+   const {join,dirname}=await import('node:path');
+   const {createHash}=await import('node:crypto');
    const {sourceURL,request,root,moved,row,html}=JSON.parse(process.argv[1]);
-   const {verifiedOrdinaryBaseStage}=await import(sourceURL);
+   const {localStaticPublicationSource,verifiedOrdinaryBaseStage}=await import(sourceURL);
    const invalid=/REFRESH_SOURCE_INVALID/;
    await assert.rejects(verifiedOrdinaryBaseStage({...request,sourceDir:root}),invalid);
    await assert.rejects(verifiedOrdinaryBaseStage({...request,rootIdentity:{...request.rootIdentity,inode:(BigInt(request.rootIdentity.inode)+1n).toString()}}),invalid);
@@ -67,6 +68,28 @@ test('ordinary base stage stays bound to its cwd across replacement of the forme
    await writeFile(join(root,'index.html'),'decoy');
    assert.equal((await verified.read('index.html')).toString(),html);
    assert.equal((await (await verifiedOrdinaryBaseStage(request)).read('index.html')).toString(),html);
+   const manifestName='static-export-manifest.json';
+   const stock=await readFile(manifestName);
+   const original=JSON.parse(stock);
+   const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+   for(const [path,reserved] of [
+    ['local-static-shadow',true],['LoCaL-StAtIc-ShAdOw/depth.bin',true],['local-static-shadowed/data.bin',false],
+   ]){
+    const bytes=Buffer.from('generated');
+    await mkdir(dirname(path),{recursive:true});
+    await writeFile(path,bytes);
+    const candidate=Buffer.from(JSON.stringify({...original,files:[...original.files,{path,bytes:bytes.length,sha256:sha(bytes)}]}));
+    await writeFile(manifestName,candidate);
+    const pins={...request,sourceManifestSha256:sha(candidate)};
+    const ordinary=await localStaticPublicationSource({...pins,sourceDir:moved});
+    assert.deepEqual(await ordinary.read(path),bytes);
+    await assert.rejects(verified.revalidate(),invalid);
+    if(reserved)await assert.rejects(verifiedOrdinaryBaseStage(pins),invalid);
+    else assert.deepEqual(await (await verifiedOrdinaryBaseStage(pins)).read(path),bytes);
+    await rm(path.split('/')[0],{recursive:true});
+   }
+   await writeFile(manifestName,stock);
+   await verified.revalidate();
    verified.entries.set('extra',{bytes:0});
    await assert.rejects(verified.read('extra'),invalid);
    await rm(row.path);
