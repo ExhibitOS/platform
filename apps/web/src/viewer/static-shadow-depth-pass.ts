@@ -51,9 +51,15 @@ export async function renderOwnedStaticShadowDepth(
   if (!current() || input.coverage.status !== 'covered' || !dimension(width) || !dimension(height) ||
     !dimension(maxDigestBytes) || !dimension(driverAllowanceBytes) || !matrix(input.coverage.clipFromWorld)) return;
   const gl = renderer.getContext();
-  if (gl.isContextLost() || !('fenceSync' in gl) || renderer.capabilities.logarithmicDepthBuffer ||
+  if (!('fenceSync' in gl)) return;
+  // Three's public viewport and scissor getters describe the default
+  // framebuffer, so this scope cannot recover overrides on a bound target.
+  const defaultFramebuffer = () => renderer.getRenderTarget() === null &&
+    renderer.getActiveCubeFace() === 0 && renderer.getActiveMipmapLevel() === 0 &&
+    gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === null && gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) === null;
+  if (gl.isContextLost() || renderer.capabilities.logarithmicDepthBuffer ||
     renderer.capabilities.reversedDepthBuffer || renderer.xr.isPresenting ||
-    renderer.localClippingEnabled || renderer.clippingPlanes.length ||
+    renderer.localClippingEnabled || renderer.clippingPlanes.length || !defaultFramebuffer() ||
     Math.max(width,height) > Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))) return;
 
   let sourceBytes = 0;
@@ -95,8 +101,8 @@ export async function renderOwnedStaticShadowDepth(
       !camera.projectionMatrixInverse.elements.every(Number.isFinite) ||
       camera.projectionMatrixInverse.determinant() === 0) return;
 
-    const saved = {target:renderer.getRenderTarget(),face:renderer.getActiveCubeFace(),mip:renderer.getActiveMipmapLevel(),
-      viewport:renderer.getViewport(new three.Vector4()),scissor:renderer.getScissor(new three.Vector4()),
+    if (!defaultFramebuffer()) return;
+    const saved = {viewport:renderer.getViewport(new three.Vector4()),scissor:renderer.getScissor(new three.Vector4()),
       scissorTest:renderer.getScissorTest(),autoClear:renderer.autoClear,
       color:renderer.getClearColor(new three.Color()),alpha:renderer.getClearAlpha(),info:{...renderer.info.render},
       dither:gl.isEnabled(gl.DITHER)};
@@ -166,12 +172,10 @@ export async function renderOwnedStaticShadowDepth(
       const restoreErrors = errors.length;
       attempt(()=>{renderer.autoClear=saved.autoClear;});
       attempt(()=>renderer.setClearColor(saved.color,saved.alpha));
-      attempt(()=>renderer.setRenderTarget(saved.target,saved.face,saved.mip));
-      if (!saved.target) {
-        attempt(()=>renderer.setViewport(saved.viewport));
-        attempt(()=>renderer.setScissor(saved.scissor));
-        attempt(()=>renderer.setScissorTest(saved.scissorTest));
-      }
+      attempt(()=>renderer.setRenderTarget(null));
+      attempt(()=>renderer.setViewport(saved.viewport));
+      attempt(()=>renderer.setScissor(saved.scissor));
+      attempt(()=>renderer.setScissorTest(saved.scissorTest));
       attempt(()=>{if(saved.dither)gl.enable(gl.DITHER);});
       attempt(()=>{Object.assign(renderer.info.render,saved.info);});
       attempt(()=>target?.dispose());
