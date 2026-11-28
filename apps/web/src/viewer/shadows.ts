@@ -44,7 +44,7 @@ export const hasSupportContactMaterialHook=(material:THREE.Material)=>
   supportMaterialHooks.get(material)===material.onBeforeCompile;
 export type ShadowCandidate = {light: THREE.DirectionalLight | THREE.SpotLight; room: THREE.Object3D;authoredCastShadow?:boolean;sourceLightId?:string;targetPlacementId?:string;sculptureRoom?:Exhibition['rooms'][number]['dimensions']};
 export type ShadowSourceReport = {sourceLightId?:string;targetPlacementId?:string;casters:number;triangles:number;depthDraws:number;targetCasters:number;targetTriangles:number;omittedTargetCasters:number};
-export type ShadowReport = {depthTriangles?:number;depthDraws?:number;mode:'bounded'|'compact'|'budget'|'unavailable';mapSize:number;casters:number;triangles:number;updates:number;omittedCasters:number;sourceLightId?:string;targetPlacementId?:string;targetCasters?:number;targetTriangles?:number;omittedTargetCasters?:number;mapCount?:number;mapBytes?:number;requestedSources?:number;deferredSources?:number;sources?:ShadowSourceReport[]};
+export type ShadowReport = {depthTriangles?:number;depthDraws?:number;mode:'bounded'|'compact'|'budget'|'unavailable'|'suspended';mapSize:number;casters:number;triangles:number;updates:number;omittedCasters:number;sourceLightId?:string;targetPlacementId?:string;targetCasters?:number;targetTriangles?:number;omittedTargetCasters?:number;mapCount?:number;mapBytes?:number;requestedSources?:number;deferredSources?:number;sources?:ShadowSourceReport[]};
 
 /** Inspect referenced positions, including arbitrarily oriented planes. No welding,
  * geometry edits or per-frame scan. Degenerate/deformed surfaces keep native policy. */
@@ -81,7 +81,7 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
   candidates:ShadowCandidate[],compact:boolean,availableBytes:number,report:(value:ShadowReport)=>void,worldBounds?:THREE.Box3,maxDepthDraws=Infinity,triangleLimits={shadowCasterTriangles:SHADOW_TRIANGLE_LIMIT,shadowDepthTriangles:SHADOW_TRIANGLE_LIMIT},closedBoxDepth?:ClosedBoxSpotDepth) {
   if(Object.values(triangleLimits).some(value=>!Number.isSafeInteger(value)||value<1))throw Error('SHADOW_POLICY_INVALID');
   const fixedWorld=worldBounds&&!worldBounds.isEmpty()&&[...worldBounds.min.toArray(),...worldBounds.max.toArray()].every(Number.isFinite)?worldBounds.clone():undefined;
-  let dirty=true,disposed=false,updates=0,selected:ShadowCandidate|undefined,capture:THREE.Box3|undefined;
+  let dirty=true,disposed=false,suspended=false,updates=0,selected:ShadowCandidate|undefined,capture:THREE.Box3|undefined;
   type Plan={candidate:ShadowCandidate;capture:THREE.Box3};
   let plans:Plan[]=[],requestedSources=0,deferredSources=0,sourceReports:ShadowSourceReport[]=[];
   const anchors=new Map<ShadowCandidate['light'],THREE.Vector3>();
@@ -217,7 +217,7 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
   const canEmit=(candidate:ShadowCandidate)=>candidate.light.visible&&candidate.light.intensity>0;
   const flush=(camera?:THREE.Camera)=>{
     afterRender();
-    if(disposed)return;
+    if(disposed||suspended)return;
     if(camera){
       view=camera;camera.updateWorldMatrix(true,false);
       const position=camera.getWorldPosition(new three.Vector3());
@@ -389,7 +389,24 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
       plans=plans.slice(0,capacity);selected=plans[0]?.candidate;
     }
   };
-  return {flush,afterRender,dependencies,setAvailableBytes,invalidate:()=>{if(!disposed)dirty=true;},dispose};
+  // The frame owner decides when the complete baked binding is ready. This
+  // only transfers live-pass ownership; it does not change the allocated budget.
+  const setSuspended=(next:boolean)=>{
+    if(disposed||suspended===next)return;
+    suspended=next;dirty=true;
+    if(!suspended)return;
+    renderer.shadowMap.enabled=false;
+    renderer.shadowMap.needsUpdate=false;
+    restoreFlags();
+    for(const {candidate} of plans)releaseMap(candidate.light);
+    plans=[];selected=undefined;capture=undefined;captureAnchor=undefined;
+    viewRotation=undefined;captureProjection=undefined;checkedCompactPosition=undefined;
+    view=undefined;localSources=undefined;omittedLast=0;
+    requestedSources=0;deferredSources=0;sourceReports=[];receiverBounds=[];
+    anchors.clear();dependencyCaches.clear();
+    emit('suspended');
+  };
+  return {flush,afterRender,dependencies,setAvailableBytes,setSuspended,invalidate:()=>{if(!disposed)dirty=true;},dispose};
 }
 
 /** Off-room lazy assets are independent of the settled required display set.
