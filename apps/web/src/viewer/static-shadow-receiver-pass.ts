@@ -173,6 +173,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   if(!reserved)return;
   const release=reserved;
   const textures:Three.DataTexture[]=[];
+  const detachStorage:(()=>void)[]=[];
   const restores:(()=>void)[]=[];
   const enabled={value:false};
   let installed=false,used=false,closing:Promise<void>|undefined;
@@ -184,7 +185,13 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     if(used&&'fenceSync' in gl){
       try{await completeDetailCommands(gl);}catch(error){failures.push(error);}
     }
+    for(const detach of detachStorage){
+      try{detach();}catch(error){failures.push(error);}
+    }
     if(failures.length)throw new AssetReleaseUnconfirmedError({cause:new AggregateError(failures)});
+    textures.length=0;
+    detachStorage.length=0;
+    restores.length=0;
     release();
   }
   try{
@@ -195,6 +202,8 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
         const texture=new three.DataTexture(copy,projection.width,projection.height,three.RGBAFormat,three.UnsignedByteType);
         texture.colorSpace=three.NoColorSpace;texture.flipY=false;texture.unpackAlignment=1;texture.generateMipmaps=false;
         texture.minFilter=texture.magFilter=three.NearestFilter;texture.needsUpdate=true;textures.push(texture);
+        const image=texture.image;
+        detachStorage.push(()=>{if(image.data===copy)image.data=null;});
       }
     }
     const generation='owned-static-depth-r186-'+nextReceiverKey++;
@@ -207,7 +216,11 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
       const uniforms:Record<string,Three.IUniform>={exBakedDepthEnabled:enabled};
       for(const {uniform:i} of definitions){
         const row=selected.row.projection[i]!;
-        uniforms['exBakedDepth'+i]={value:textures[i]};
+        const texture=textures[i]!;
+        const sampler:Three.IUniform<Three.DataTexture|null>={value:texture};
+        uniforms['exBakedDepth'+i]=sampler;
+        // The renderer can retain this value object in its material cache.
+        restores.push(()=>{if(sampler.value===texture)sampler.value=null;});
         uniforms['exBakedMatrix'+i]={value:new three.Matrix4().fromArray(row.clipFromWorld)};
         uniforms['exBakedNormalBias'+i]={value:row.normalBias};
         uniforms['exBakedPolicy'+i]={value:new three.Vector3(row.bias,row.radius,row.intensity)};
