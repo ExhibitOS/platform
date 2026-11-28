@@ -88,6 +88,23 @@ type VerifiedStaticBoxSource = Readonly<{
  document:PublicPublication['exhibition']; current():boolean; member(id:string):FileEntry|undefined;
 }>;
 const verifiedStaticBoxSources=new WeakMap<PublicPublication,VerifiedStaticBoxSource>();
+type StaticShadowPublicationBinding = Readonly<{
+ publicationId:string;revisionSha256:string;indexSha256:string;bodySha256:string;
+}>;
+const verifiedStaticShadowPublications=new WeakMap<PublicPublication,Readonly<{
+ document:PublicPublication['exhibition']; source:StaticShadowPublicationBinding; current:()=>boolean;
+ pinContent:()=>Promise<(()=>boolean)|undefined>;
+}>>();
+
+/** Look up the current ordinary, non-archive publication that the loader verified. */
+export function verifiedStaticShadowPublication(publication:PublicPublication|undefined,scene:PublicPublication['exhibition'],
+ expected:StaticShadowPublicationBinding) {
+ const proof=publication&&verifiedStaticShadowPublications.get(publication);
+ if(proof?.document!==scene||!proof.current())return;
+ const {publicationId,revisionSha256,indexSha256,bodySha256}=proof.source;
+ if(publicationId===expected.publicationId&&revisionSha256===expected.revisionSha256&&
+    indexSha256===expected.indexSha256&&bodySha256===expected.bodySha256)return proof;
+}
 
 export type ClosedBoxPublicationMember=Readonly<{
  publicationId:string; publicationRevision:string; artworkRevisionId:string;
@@ -271,15 +288,24 @@ async function loadVerifiedStaticPublication(previousIndex?: string):Promise<{pu
  if(!previousIndex)await attachPrivateStaticRoomIndirect(publication,
   {publicationId,revisionSha256,indexSha256:expectedIndex!,bodySha256:index.publication.sha256},
   (path,limit,signal)=>read(path,limit,signal,true),hash);
- if(previousIndex===undefined&&ownedIndexMeta&&expectedIndex&&
-   value.exhibition.lights?.some(light=>light.type==='spot'&&light.castsShadow===true)){
+ if(previousIndex===undefined&&ownedIndexMeta&&expectedIndex){
    const {exhibition,publication:header,local}=publication;
-   verifiedStaticBoxSources.set(publication,{
-     document:exhibition,
-     current:()=>publication.local===local&&local?.kind==='static'&&local.verifiedIndexSha256===expectedIndex&&
+   const current=()=>publication.local===local&&local?.kind==='static'&&local.verifiedIndexSha256===expectedIndex&&
        publication.exhibition===exhibition&&publication.publication===header&&header.status==='published'&&
        header.id===publicationId&&header.revisionSha256===revisionSha256&&ownedIndexMeta.ownerDocument===document&&
-       ownedIndexMeta.isConnected&&ownedIndexMeta.name==='exhibitos-static-index'&&ownedIndexMeta.content===expectedIndex,
+       ownedIndexMeta.isConnected&&ownedIndexMeta.name==='exhibitos-static-index'&&ownedIndexMeta.content===expectedIndex;
+   const assets=publication.assets;
+   const shadowCurrent=()=>current()&&publication.assets===assets&&local?.check===check;
+   verifiedStaticShadowPublications.set(publication,{document:exhibition,current:shadowCurrent,
+     source:{publicationId,revisionSha256,indexSha256:expectedIndex,bodySha256:index.publication.sha256},
+     async pinContent(){
+       if(!shadowCurrent())return;
+       const canonical=freezeCanonical(exhibition);
+       if(await hash(new TextEncoder().encode(canonical))!==revisionSha256||!shadowCurrent())return;
+       return ()=>shadowCurrent()&&freezeCanonical(exhibition)===canonical;
+     }});
+   if(value.exhibition.lights?.some(light=>light.type==='spot'&&light.castsShadow===true))verifiedStaticBoxSources.set(publication,{
+     document:exhibition,current,
      member:id=>index.assets.find(row=>row.assetId===id&&row.mime==='model/gltf-binary'&&row.path===`data/${row.sha256}.bin`),
    });
  }

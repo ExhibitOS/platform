@@ -2,11 +2,29 @@
 import * as three from 'three';
 import {describe, expect, it} from 'vitest';
 import {createStaticShadowRealization, observeStaticShadowRoots} from './static-shadow-realization';
+import type {MountedStaticShadowDepthRequest} from './static-shadow-mounted-depth';
 
 const panel = {key: 'surface/floor', branch: 'surface-panels'};
 const shell = {key: 'surface/wall', branch: 'architectural-finish'};
 
 describe('static shadow producer roles', () => {
+  it('hands a projection request to only one current mounted owner', () => {
+    const source={}, signal=new AbortController();
+    let current=true;
+    const request={signal:signal.signal} as MountedStaticShadowDepthRequest;
+    const scope=createStaticShadowRealization(source,[panel],()=>current,undefined,request);
+    expect(scope.takeDepthRequest()).toBeUndefined();
+    scope.attach(source,()=>true);
+    current=false;
+    expect(scope.takeDepthRequest()).toBeUndefined();
+    current=true;
+    expect(scope.takeDepthRequest()).toBe(request);
+    expect(scope.takeDepthRequest()).toBeUndefined();
+    signal.abort();
+    const aborted=createStaticShadowRealization(source,[panel],()=>true,undefined,request);
+    aborted.attach(source,()=>true);
+    expect(aborted.takeDepthRequest()).toBeUndefined();
+  });
   it('waits for every independently declared role in declaration order', () => {
     const source = {};
     const scope = createStaticShadowRealization(source, [panel, shell], () => true);

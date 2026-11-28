@@ -2,6 +2,7 @@
 import type * as Three from 'three';
 import type {ObservedShadowOptics} from './static-shadow-optics';
 import type {StaticShadowArtworkDemand, StaticShadowArtworkDemandResult} from './static-shadow-artwork-demand';
+import type {MountedStaticShadowDepthRequest} from './static-shadow-mounted-depth';
 
 type Role = Readonly<{key: string; branch: string}>;
 type DrawRoots = readonly Three.Mesh[];
@@ -16,6 +17,7 @@ export function createStaticShadowRealization<T extends object>(
   expectedRoles: readonly Role[],
   isCurrent: () => boolean,
   artworkDemand?: StaticShadowArtworkDemand,
+  depthRequest?: MountedStaticShadowDepthRequest,
 ) {
   const expected = new Map<string, string>();
   let refused = expectedRoles.length === 0;
@@ -29,6 +31,7 @@ export function createStaticShadowRealization<T extends object>(
   let opticalObservation: (() => ObservedShadowOptics | undefined) | undefined;
   const demand = artworkDemand && {signal:artworkDemand.signal,roles:artworkDemand.roles.map(role=>({...role}))};
   let demandResult: StaticShadowArtworkDemandResult | undefined;
+  let projectionTaken = false;
   const current = () => !refused && isCurrent() && leaseCurrent?.() === true;
   return {
     attach(actualSource: T, mounted: () => boolean): RegisterStaticShadowRole | undefined {
@@ -57,6 +60,11 @@ export function createStaticShadowRealization<T extends object>(
       };
     },
     readArtworkDemandResult:()=>current()&&!demand?.signal.aborted ? demandResult : undefined,
+    takeDepthRequest() {
+      if (!depthRequest || projectionTaken || !current() || depthRequest.signal.aborted) return;
+      projectionTaken = true;
+      return depthRequest;
+    },
     observeOptics(read: () => ObservedShadowOptics | undefined) {
       if (refused || opticalObservation || !isCurrent() || !leaseCurrent?.()) refused = true;
       else opticalObservation = read;

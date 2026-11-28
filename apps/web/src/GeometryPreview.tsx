@@ -96,6 +96,7 @@ import {registerInstallationShadowRoles} from './viewer/static-shadow-installati
 import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
 import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings';
 import {registerShadowOptics} from './viewer/static-shadow-optics';
+import {captureMountedStaticShadowDepth} from './viewer/static-shadow-mounted-depth';
 import {planStaticShadowArtworkDemand,runStaticShadowArtworkDemand,type StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
@@ -1597,9 +1598,9 @@ export function GeometryPreview({
         reportRenderQuality(environment.size);
         render();
       }).catch(()=>{if(!disposed)reportRenderQuality('unavailable');});
-      if(shadowOptics)void Promise.all([environmentWork,...catalogSettled]).then(()=>{
+      const shadowOpticsSettled=shadowOptics?Promise.all([environmentWork,...catalogSettled]).then(()=>{
         if(!disposed&&!gpuLost&&!abort.signal.aborted)shadowOptics.settleLights();
-      },()=>{});
+      },()=>{}):undefined;
       orbitEnabled.current = (enabled) => { controls.enabled = enabled&&!xrActive.current&&!seatedBenchRef.current&&!editingRef.current?.disabled&&!renderer.domElement.ownerDocument.hidden&&!renderer.domElement.closest('[hidden],[inert]')&&viewingStyleRef.current==='free'; };
       if (suspendedRef.current) controls.enabled = false;
       if (viewerBudget) {
@@ -4152,6 +4153,36 @@ export function GeometryPreview({
           shadowFurnishings?.settleWorkspace(id=>settledOwner.settledPublicPlacement(id));
           shadowOptics?.settleWorkspace(id=>settledOwner.settledPublicOpening(id));
           contactFurnishingsSettled=true;if(!disposed){renderer.domElement.dataset.workspaceFurnishings=JSON.stringify(result);if(result.failed)furnishingWarning='일부 비품을 불러오지 못했어요. 텍스트 관람에서 전체 작품 정보를 확인할 수 있어요.';workspaceFurnishingsChanged();update();}
+        }
+        if(ownedArtworkDemand&&shadowOpticsSettled&&staticShadowRealization){
+          const projection=staticShadowRealization.takeDepthRequest();
+          const publication=publicSource.detailPublication;
+          if(projection&&publication?.local&&publication.local.check===publicSource.check&&
+            publication.assets===publicSource.assets&&publication.publication.id===publicSource.publicationId&&
+            publication.publication.revisionSha256===publicSource.revisionSha256){
+            try{
+              await Promise.all([materialWork,shadowOpticsSettled]);
+              let reservation=0;
+              await captureMountedStaticShadowDepth(three,renderer,staticShadowRealization,{
+                signal:abort.signal,authorize:checkPublicAvailability,
+                current:()=>ownedArtworkDemand.current()&&!disposed&&!gpuLost&&!publicDisplayStopped&&
+                  floorSettled&&surfaceSettled&&!sharedDetail&&!xrActive.current&&!artworkReleaseFailure,
+                reserve:bytes=>{
+                  const key=`viewer:owned-static-shadow-depth/${++reservation}`;
+                  try{peak.reserve(key,bytes,Math.min(assetBudgetBytes,transitionBudgetBytes));}
+                  catch{return;}
+                  return ()=>peak.release(key);
+                },
+              },publication,document,compactQuality?'compact':'detailed',projection);
+            }catch(error){
+              if(error instanceof AssetReleaseUnconfirmedError){
+                artworkReleaseFailure??=error;
+                scheduler.stopUnconfirmed(error);
+              }
+              // The private producer may decline. The ordinary rendering path
+              // stays available and no depth candidate is published by Viewer.
+            }
+          }
         }
         return;
       }
