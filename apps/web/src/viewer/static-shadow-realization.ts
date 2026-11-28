@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
+import type {ObservedShadowOptics} from './static-shadow-optics';
 
 type Role = Readonly<{key: string; branch: string}>;
 type DrawRoots = readonly Three.Mesh[];
@@ -23,6 +24,7 @@ export function createStaticShadowRealization<T extends object>(
   const outcomes = new Map<string, () => DrawRoots | undefined>();
   const statuses = new Map<string, () => StaticShadowRoleStatus>();
   let leaseCurrent: (() => boolean) | undefined;
+  let opticalObservation: (() => ObservedShadowOptics | undefined) | undefined;
   return {
     attach(actualSource: T, mounted: () => boolean): RegisterStaticShadowRole | undefined {
       if (refused || leaseCurrent || actualSource !== source || !isCurrent() || !mounted()) {
@@ -37,6 +39,15 @@ export function createStaticShadowRealization<T extends object>(
           if (status) statuses.set(key, status);
         }
       };
+    },
+    observeOptics(read: () => ObservedShadowOptics | undefined) {
+      if (refused || opticalObservation || !isCurrent() || !leaseCurrent?.()) refused = true;
+      else opticalObservation = read;
+    },
+    readOptics(): ObservedShadowOptics | undefined {
+      if (refused || !isCurrent() || !leaseCurrent?.()) return;
+      const result = opticalObservation?.();
+      if (!refused && isCurrent() && leaseCurrent()) return result;
     },
     readStatuses() {
       if (refused || !isCurrent() || !leaseCurrent?.()) return;

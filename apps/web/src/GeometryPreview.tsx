@@ -95,6 +95,7 @@ import {installDecor} from './installation-renderer';
 import {registerInstallationShadowRoles} from './viewer/static-shadow-installations';
 import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
 import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings';
+import {registerShadowOptics} from './viewer/static-shadow-optics';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
 import { embeddedPNGManager } from './embedded-glb.js';
@@ -909,6 +910,10 @@ export function GeometryPreview({
       const lightDetails=installLightDetails(three,document,rooms,scriptLights,editingEnabled);owned.push(lightDetails);
       const fixtureGate=installLightFixtureGate(document,scriptLights,lightDetails.fixtures,
         new Set(otherFurnishings.filter(item=>item.binding.hostKind==='light').map(item=>item.binding.hostId.toLowerCase())),!!otherReserve);
+      const shadowOptics=registerShadowRole
+        ? registerShadowOptics(three,document,scene,model,rooms,surfaces,scriptLights,sun,lightDetails.fixtures,fixtureGate,registerShadowRole)
+        : undefined;
+      if(shadowOptics)staticShadowRealization?.observeOptics(shadowOptics.read);
       const reportFixtureSupport=()=>{renderer.domElement.dataset.lightFixtureSupport=JSON.stringify(fixtureGate.records());};
       reportFixtureSupport();
       const indirectSources=roomOnly&&!editingEnabled?verifiedRoomIndirect(publicSource?.detailPublication,document):undefined;
@@ -1226,6 +1231,7 @@ export function GeometryPreview({
       if(otherReserve){const catalog=installCatalogOtherVisuals(three,otherFurnishings,rooms,lightDetails.fixtures,installation.pedestals,abort.signal,()=>disposed||gpuLost,sceneTriangleLimit(viewerBudget??nativeModelBudget,!!(session&&!publicSource&&ownerWorkspaceFurnishings)),()=>{walkingActions.current?.refreshFurnishingCollisions?.();shadowPass.invalidate();render();},{scene,enabled:collisionEnabled},scriptLights,(id,status)=>{fixtureGate.settle(id,status);reportFixtureSupport();shadowPass.invalidate();});catalogFurnishingCollisions=catalog.collisions;catalogOtherReady=catalog.ready;owned.push(catalog);catalogSettled.push(catalog.start().then(status=>{
         if(!disposed&&!gpuLost){
           settleInstallationRoles?.(id=>catalog.mountedModel('pedestal',id));
+          shadowOptics?.settleCatalogue(id=>catalog.mountedModel('light',id),id=>catalog.mountedModel('opening',id));
           renderer.domElement.dataset.catalogFurnishings=JSON.stringify(status);
         }
       }));}
@@ -1589,6 +1595,9 @@ export function GeometryPreview({
         reportRenderQuality(environment.size);
         render();
       }).catch(()=>{if(!disposed)reportRenderQuality('unavailable');});
+      if(shadowOptics)void Promise.all([environmentWork,...catalogSettled]).then(()=>{
+        if(!disposed&&!gpuLost&&!abort.signal.aborted)shadowOptics.settleLights();
+      },()=>{});
       orbitEnabled.current = (enabled) => { controls.enabled = enabled&&!xrActive.current&&!seatedBenchRef.current&&!editingRef.current?.disabled&&!renderer.domElement.ownerDocument.hidden&&!renderer.domElement.closest('[hidden],[inert]')&&viewingStyleRef.current==='free'; };
       if (suspendedRef.current) controls.enabled = false;
       if (viewerBudget) {
@@ -4104,6 +4113,7 @@ export function GeometryPreview({
           }
           const settledOwner=ownerFurnishings,result=await settledOwner.start();
           shadowFurnishings?.settleWorkspace(id=>settledOwner.settledPublicPlacement(id));
+          shadowOptics?.settleWorkspace(id=>settledOwner.settledPublicOpening(id));
           contactFurnishingsSettled=true;if(!disposed){renderer.domElement.dataset.workspaceFurnishings=JSON.stringify(result);if(result.failed)furnishingWarning='일부 비품을 불러오지 못했어요. 텍스트 관람에서 전체 작품 정보를 확인할 수 있어요.';workspaceFurnishingsChanged();update();}
         }
         return;
