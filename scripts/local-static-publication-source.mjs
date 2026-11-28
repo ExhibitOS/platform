@@ -10,32 +10,78 @@ const safe=p=>typeof p==='string'&&p.length<=240&&/^(?:[A-Za-z0-9_-][A-Za-z0-9_.
 const fail=()=>{throw Error('REFRESH_SOURCE_INVALID');};
 
 // Each component is checked; the opened file itself may not be a symlink.
-async function readRegular(root,path,limit,cancelled=()=>false){
+async function readRegular(root,path,limit,cancelled,checkRoot){
  if(cancelled())throw Error('REFRESH_CANCELLED');
+ if(checkRoot)await checkRoot();
  if(!safe(path))fail();
  const parts=path.split('/');let dir=root;
  for(const part of parts.slice(0,-1)){dir=join(dir,part);const st=await lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())fail();}
  const handle=await open(join(root,path),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
- try{const stat=await handle.stat();if(!stat.isFile()||stat.size>limit)fail();const bytes=Buffer.alloc(stat.size);let offset=0;while(offset<bytes.length){if(cancelled())throw Error('REFRESH_CANCELLED');const {bytesRead}=await handle.read(bytes,offset,Math.min(bytes.length-offset,1024*1024),offset);if(!bytesRead)fail();offset+=bytesRead;}const after=await handle.stat();if(after.size!==stat.size)fail();return bytes;}finally{await handle.close();}
+ try{const stat=await handle.stat();if(!stat.isFile()||stat.size>limit)fail();const bytes=Buffer.alloc(stat.size);let offset=0;while(offset<bytes.length){if(cancelled())throw Error('REFRESH_CANCELLED');const {bytesRead}=await handle.read(bytes,offset,Math.min(bytes.length-offset,1024*1024),offset);if(!bytesRead)fail();offset+=bytesRead;}const after=await handle.stat();if(after.size!==stat.size)fail();if(checkRoot)await checkRoot();return bytes;}finally{await handle.close();}
 }
 
-/** Verify the complete source export and expose only pinned public index/data. */
-export async function localStaticPublicationSource({sourceDir,sourceManifestSha256,indexSha256,publicationId,revisionSha256},{cancelled=()=>false}={}){
- const root=resolve(sourceDir),st=await lstat(root);if(!st.isDirectory()||st.isSymbolicLink()||!sha.test(sourceManifestSha256)||!sha.test(indexSha256)||!sha.test(revisionSha256))fail();
- const manifestBytes=await readRegular(root,'static-export-manifest.json',2*1024*1024,cancelled);if(digest(manifestBytes)!==sourceManifestSha256)fail();
+async function verifyTree(root,{sourceManifestSha256,indexSha256,publicationId,revisionSha256},cancelled,checkRoot){
+ if(!sha.test(sourceManifestSha256)||!sha.test(indexSha256)||!sha.test(revisionSha256))fail();
+ const manifestBytes=await readRegular(root,'static-export-manifest.json',2*1024*1024,cancelled,checkRoot);if(digest(manifestBytes)!==sourceManifestSha256)fail();
  let manifest;try{manifest=JSON.parse(manifestBytes);}catch{fail();}
  if(manifest.format!=='exhibitos-static-publication-v1'||manifest.publicationId!==publicationId||manifest.revisionSha256!==revisionSha256||manifest.indexSha256!==indexSha256||!Array.isArray(manifest.files)||manifest.files.length>20000)fail();
  let total=0;const entries=new Map();for(const entry of manifest.files){if(!safe(entry.path)||entry.path==='static-export-manifest.json'||entries.has(entry.path)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>25*1024*1024||!sha.test(entry.sha256))fail();total+=entry.bytes;if(total>512*1024*1024)fail();entries.set(entry.path,entry);}
  if(entries.get('static-publication-index.json')?.sha256!==indexSha256)fail();
  const pending=new Set(entries.keys());
  const directories=new Set([...entries.keys()].flatMap(path=>{const parts=path.split('/');return parts.slice(0,-1).map((_,i)=>parts.slice(0,i+1).join('/'));}));
- let visited=0;async function walk(dir,prefix='',depth=0){if(cancelled())throw Error('REFRESH_CANCELLED');if(depth>32)fail();for(const item of await readdir(dir,{withFileTypes:true})){if(++visited>40000)fail();const path=prefix+item.name;if(item.isDirectory()){if(!directories.has(path))fail();await walk(join(dir,item.name),path+'/',depth+1);}else if(item.isFile()&&path==='static-export-manifest.json'){/* Checked separately above. */}else if(item.isFile()&&pending.delete(path)){/* Known manifest entry. */}else fail();}}
+ let visited=0;async function walk(dir,prefix='',depth=0){if(cancelled())throw Error('REFRESH_CANCELLED');if(checkRoot)await checkRoot();if(depth>32)fail();for(const item of await readdir(dir,{withFileTypes:true})){if(++visited>40000)fail();const path=prefix+item.name;if(item.isDirectory()){if(!directories.has(path))fail();await walk(join(dir,item.name),path+'/',depth+1);}else if(item.isFile()&&path==='static-export-manifest.json'){/* Checked separately above. */}else if(item.isFile()&&pending.delete(path)){/* Known manifest entry. */}else fail();}}
  await walk(root);if(pending.size)fail();
- const read=async path=>{const entry=entries.get(path);if(!entry)fail();const bytes=await readRegular(root,path,entry.bytes,cancelled);if(bytes.length!==entry.bytes||digest(bytes)!==entry.sha256)fail();return bytes;};
+ const read=async path=>{const entry=entries.get(path);if(!entry)fail();const bytes=await readRegular(root,path,entry.bytes,cancelled,checkRoot);if(bytes.length!==entry.bytes||digest(bytes)!==entry.sha256)fail();return bytes;};
  for(const path of entries.keys())await read(path);
+ return {entries,read};
+}
+
+/** Verify the complete source export and expose only pinned public index/data. */
+export async function localStaticPublicationSource(request,{cancelled=()=>false}={}){
+ const root=resolve(request.sourceDir),st=await lstat(root);if(!st.isDirectory()||st.isSymbolicLink())fail();
+ const {entries,read}=await verifyTree(root,request,cancelled);
  const origin='https://local-static-publication.invalid';
  const fetch=async input=>{const url=new URL(input);if(url.origin!==origin||url.search||url.hash||!/^\/(?:static-publication-index\.json|data\/[a-f0-9]{64}\.(?:json|bin))$/.test(url.pathname))fail();return new Response(await read(url.pathname.slice(1)));};
  return {origin,fetch,entries,read};
+}
+
+const uint64=value=>typeof value==='string'&&/^[1-9][0-9]{0,19}$/.test(value)&&BigInt(value)<=0xffffffffffffffffn;
+const exactKeys=(value,keys)=>value&&typeof value==='object'&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+
+/** Verify the complete base of a Native-owned ordinary export. The owner
+ * starts a dedicated worker in the held stage directory and keeps all writers
+ * stopped until these reads close. Use only relative paths inside that cwd.
+ */
+export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}){
+ if(!exactKeys(request,['rootIdentity','sourceManifestSha256','indexSha256','publicationId','revisionSha256']))fail();
+ const {rootIdentity,sourceManifestSha256,indexSha256,publicationId,revisionSha256}=request;
+ if(!exactKeys(rootIdentity,['device','inode']))fail();
+ const {device,inode}=rootIdentity;
+ if(!uint64(device)||!uint64(inode)||
+     typeof publicationId!=='string'||!publicationId||
+     ![sourceManifestSha256,indexSha256,revisionSha256].every(value=>typeof value==='string'&&sha.test(value)))fail();
+ const checkRoot=async()=>{
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+  const stat=await lstat('.',{bigint:true});
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+  if(!stat.isDirectory()||(stat.mode&0o777n)!==0o700n||stat.uid!==BigInt(process.geteuid())||
+      BigInt.asUintN(64,stat.dev).toString()!==device||BigInt.asUintN(64,stat.ino).toString()!==inode)fail();
+ };
+ const {entries,read}=await verifyTree('.', {sourceManifestSha256,indexSha256,publicationId,revisionSha256},cancelled,checkRoot);
+ if(!entries.has('index.html')||entries.has('studio.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
+ let bodySha256;
+ try{
+  const index=JSON.parse(await read('static-publication-index.json'));
+  const member=index.publication;
+  if(![1,2,3,4].includes(index.version)||typeof member?.sha256!=='string'||!sha.test(member.sha256)||
+      member.mime!=='application/json'||member.path!==`data/${member.sha256}.json`||member.bytes>1024*1024||
+      member.bytes!==entries.get(member.path)?.bytes||member.sha256!==entries.get(member.path)?.sha256)fail();
+  const {publication}=JSON.parse(await read(member.path));
+  if(publication?.id!==publicationId||publication.revisionSha256!==revisionSha256||publication.status!=='published')fail();
+  bodySha256=member.sha256;
+ }catch(error){if(error.message==='REFRESH_CANCELLED')throw error;fail();}
+ // The caller can enumerate but cannot mutate the manifest witnesses used by read.
+ return {bodySha256,entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read};
 }
 
 // The retained private-editor export is recognized only by its complete known

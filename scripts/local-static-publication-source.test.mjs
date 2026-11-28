@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,symlink,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {promisify} from 'node:util';
 import {localStaticPublicationSource,assertSamePublicationContent,retainedPrivateEditor,EDITOR_CATALOGUE_PATHS} from './local-static-publication-source.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 async function fixture(){const root=await mkdtemp(join(tmpdir(),'exhibitos-refresh-test-')),index=Buffer.from('{"version":1}'),asset=Buffer.from('fixture');await mkdir(join(root,'data'));const p=`data/${hash(asset)}.bin`;await writeFile(join(root,'static-publication-index.json'),index);await writeFile(join(root,p),asset);const publicationId='625618bf-8b63-448c-abd6-08f1bb7dd68e',revisionSha256='a'.repeat(64),indexSha256=hash(index);const manifest=Buffer.from(JSON.stringify({format:'exhibitos-static-publication-v1',publicationId,revisionSha256,indexSha256,files:[{path:'static-publication-index.json',bytes:index.length,sha256:indexSha256},{path:p,bytes:asset.length,sha256:hash(asset)}]}));await writeFile(join(root,'static-export-manifest.json'),manifest);return {root,p,asset,request:{sourceDir:root,sourceManifestSha256:hash(manifest),indexSha256,publicationId,revisionSha256}};}
@@ -26,6 +28,57 @@ test('checked reads reject an inherited file replaced after admission',async()=>
 test('cancellation stops source admission',async()=>{const f=await fixture();try{await assert.rejects(localStaticPublicationSource(f.request,{cancelled:()=>true}),/REFRESH_CANCELLED/);}finally{await rm(f.root,{recursive:true,force:true});}});
 
 test('content equality rejects changed and unclassified paths while allowing shell changes',()=>{const entries=new Map([['static-publication-index.json',{bytes:1,sha256:'a'}],['data/x.bin',{bytes:2,sha256:'b'}],['index.html',{bytes:1,sha256:'old'}]]);const generated=[{path:'static-publication-index.json',bytes:1,sha256:'a'},{path:'data/x.bin',bytes:2,sha256:'b'},{path:'index.html',bytes:10,sha256:'new'}];assert.doesNotThrow(()=>assertSamePublicationContent(entries,generated));assert.throws(()=>assertSamePublicationContent(entries,generated.map(x=>x.path==='data/x.bin'?{...x,sha256:'c'}:x)),/REFRESH_CONTENT_CHANGED/);assert.throws(()=>assertSamePublicationContent(entries,[...generated,{path:'unknown/artwork.bin',bytes:1,sha256:'x'}]),/REFRESH_CONTENT_UNCLASSIFIED/);});
+
+test('ordinary base stage stays bound to its cwd across replacement of the former pathname',async()=>{
+ const parent=await mkdtemp(join(tmpdir(),'exhibitos-base-stage-test-'));
+ const root=join(parent,'stage'),moved=join(parent,'held');
+ try{
+  await mkdir(root,{mode:0o700});
+  await mkdir(join(root,'data'));
+  const publicationId='625618bf-8b63-448c-abd6-08f1bb7dd68e',revisionSha256='a'.repeat(64);
+  const body=Buffer.from(JSON.stringify({publication:{id:publicationId,revisionSha256,status:'published'}}));
+  const row={path:'data/'+hash(body)+'.json',bytes:body.length,sha256:hash(body)};
+  const index=Buffer.from(JSON.stringify({version:1,publication:{...row,mime:'application/json'},assets:[]}));
+  const html='ordinary entry for '+hash(index);
+  const files=new Map([[row.path,body],['static-publication-index.json',index],['index.html',Buffer.from(html)]]);
+  for(const [path,data] of files)await writeFile(join(root,path),data);
+  const manifest=Buffer.from(JSON.stringify({format:'exhibitos-static-publication-v1',publicationId,revisionSha256,indexSha256:hash(index),
+   files:[...files].map(([path,data])=>({path,bytes:data.length,sha256:hash(data)}))}));
+  await writeFile(join(root,'static-export-manifest.json'),manifest);
+  const identity=await stat(root,{bigint:true});
+  const request={rootIdentity:{device:BigInt.asUintN(64,identity.dev).toString(),inode:BigInt.asUintN(64,identity.ino).toString()},
+   sourceManifestSha256:hash(manifest),indexSha256:hash(index),publicationId,revisionSha256};
+  const sourceURL=new URL('./local-static-publication-source.mjs',import.meta.url).href;
+  const child=async()=>{
+   const assert=(await import('node:assert/strict')).default;
+   const {mkdir,rename,writeFile,symlink,rm}=await import('node:fs/promises');
+   const {join}=await import('node:path');
+   const {sourceURL,request,root,moved,row,html}=JSON.parse(process.argv[1]);
+   const {verifiedOrdinaryBaseStage}=await import(sourceURL);
+   const invalid=/REFRESH_SOURCE_INVALID/;
+   await assert.rejects(verifiedOrdinaryBaseStage({...request,sourceDir:root}),invalid);
+   await assert.rejects(verifiedOrdinaryBaseStage({...request,rootIdentity:{...request.rootIdentity,inode:(BigInt(request.rootIdentity.inode)+1n).toString()}}),invalid);
+   await assert.rejects(verifiedOrdinaryBaseStage({...request,revisionSha256:'b'.repeat(64)}),invalid);
+   let cancelled=false;
+   const verified=await verifiedOrdinaryBaseStage(request,{cancelled:()=>cancelled});
+   assert.equal(verified.bodySha256,row.sha256);
+   await rename(root,moved);
+   await mkdir(root);
+   await writeFile(join(root,'index.html'),'decoy');
+   assert.equal((await verified.read('index.html')).toString(),html);
+   assert.equal((await (await verifiedOrdinaryBaseStage(request)).read('index.html')).toString(),html);
+   verified.entries.set('extra',{bytes:0});
+   await assert.rejects(verified.read('extra'),invalid);
+   await rm(row.path);
+   await symlink('../index.html',row.path);
+   await assert.rejects(verified.read(row.path));
+   cancelled=true;
+   await assert.rejects(verified.read('index.html'),/REFRESH_CANCELLED/);
+  };
+  await promisify(execFile)(process.execPath,['--input-type=module','-e','await ('+child.toString()+')()',
+   JSON.stringify({sourceURL,request,root,moved,row,html})],{cwd:root,timeout:10000});
+ }finally{await rm(parent,{recursive:true,force:true});}
+});
 
 test('retained editor catalogue is complete, immutable content rather than shell',()=>{
  const entry={bytes:1,sha256:'a'},catalog=new Map(EDITOR_CATALOGUE_PATHS.map(path=>[path,entry]));
