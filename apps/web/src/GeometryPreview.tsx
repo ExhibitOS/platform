@@ -90,8 +90,9 @@ import {verifiedRoomIndirect} from './private-static-room-indirect';
 import {fixtureAdmittedIndirectRooms,mountRoomIndirect} from './viewer/room-indirect';
 import {mountedFurnishingCollision,type MountedFurnishingCollision} from './viewer/furnishing-collision-mesh';
 import {installBenches} from './bench-renderer';
-import {benchesFor,experienceFor,furnishingWalkingCollisionLookup,type WorkspaceBenchVisual} from '@exhibitos/studio-contract';
+import {benchesFor,experienceFor,furnishingsFor,furnishingWalkingCollisionLookup,type WorkspaceBenchVisual} from '@exhibitos/studio-contract';
 import {installDecor} from './installation-renderer';
+import {registerInstallationShadowRoles} from './viewer/static-shadow-installations';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
 import { embeddedPNGManager } from './embedded-glb.js';
@@ -1210,7 +1211,18 @@ export function GeometryPreview({
       let catalogBenchReady:(id:string)=>boolean=()=>false,catalogOtherReady:(kind:string,id:string)=>boolean=()=>false;
       let contactBench:{model:Object3D;hostId:string}|undefined;
       if(benchReserve&&benchSource){const catalog=installPrivateCatalogBench(three,document,rooms,benches.groups,abort.signal,benchSource.check,()=>disposed||gpuLost,viewerBudget?.maxTriangles??20000,(model,hostId)=>{contactBench={model,hostId};shadowPass.invalidate();render();},benchSource,resources?.maxTextureSize??2048);owned.push(catalog);catalogBenchReady=catalog.ready;catalogSettled.push(catalog.start().then(status=>{if(!disposed&&!gpuLost)renderer.domElement.dataset.privateCatalogBench=status;}));}
-      if(otherReserve){const catalog=installCatalogOtherVisuals(three,otherFurnishings,rooms,lightDetails.fixtures,installation.pedestals,abort.signal,()=>disposed||gpuLost,sceneTriangleLimit(viewerBudget??nativeModelBudget,!!(session&&!publicSource&&ownerWorkspaceFurnishings)),()=>{walkingActions.current?.refreshFurnishingCollisions?.();shadowPass.invalidate();render();},{scene,enabled:collisionEnabled},scriptLights,(id,status)=>{fixtureGate.settle(id,status);reportFixtureSupport();shadowPass.invalidate();});catalogFurnishingCollisions=catalog.collisions;catalogOtherReady=catalog.ready;owned.push(catalog);catalogSettled.push(catalog.start().then(status=>{if(!disposed&&!gpuLost)renderer.domElement.dataset.catalogFurnishings=JSON.stringify(status);}));}
+      let settleInstallationRoles:ReturnType<typeof registerInstallationShadowRoles>|undefined;
+      if(otherReserve){const catalog=installCatalogOtherVisuals(three,otherFurnishings,rooms,lightDetails.fixtures,installation.pedestals,abort.signal,()=>disposed||gpuLost,sceneTriangleLimit(viewerBudget??nativeModelBudget,!!(session&&!publicSource&&ownerWorkspaceFurnishings)),()=>{walkingActions.current?.refreshFurnishingCollisions?.();shadowPass.invalidate();render();},{scene,enabled:collisionEnabled},scriptLights,(id,status)=>{fixtureGate.settle(id,status);reportFixtureSupport();shadowPass.invalidate();});catalogFurnishingCollisions=catalog.collisions;catalogOtherReady=catalog.ready;owned.push(catalog);catalogSettled.push(catalog.start().then(status=>{
+        if(!disposed&&!gpuLost){
+          settleInstallationRoles?.(id=>catalog.mountedModel('pedestal',id));
+          renderer.domElement.dataset.catalogFurnishings=JSON.stringify(status);
+        }
+      }));}
+      if(registerShadowRole){
+        const cataloguePedestals=new Set((furnishingsFor(document)?.bindings??[])
+          .filter(binding=>binding.hostKind==='pedestal').map(binding=>binding.hostId.toLowerCase()));
+        settleInstallationRoles=registerInstallationShadowRoles(three,model,installation,cataloguePedestals,registerShadowRole);
+      }
       const scriptDiagnostics=()=>{renderer.domElement.dataset.scriptScene=JSON.stringify({lights:Object.fromEntries([...scriptLights].map(([id,{light}])=>[id,light.intensity])),visibility:Object.fromEntries([...placements].map(([id,g])=>[id,g.visible]))});};
       const scriptScene:ScriptScene={setLight:(id,multiplier)=>{const entry=scriptLights.get(id);if(entry&&Number.isFinite(multiplier)){const next=entry.original*Math.max(0,Math.min(1,multiplier));if((entry.light.intensity>0)!==(next>0))shadowPass.invalidate();entry.light.intensity=next;scriptDiagnostics();render();}},setArtworkVisible:(id,visible)=>{const group=placements.get(id.toLowerCase());if(group){group.visible=visible;const decor=installation.groups.get(id.toLowerCase());if(decor)decor.visible=visible;shadowPass.invalidate();scriptDiagnostics();render();}},reset:()=>{for(const {light,original}of scriptLights.values())light.intensity=original;for(const group of placements.values())group.visible=true;for(const group of installation.groups.values())group.visible=true;shadowPass.invalidate();scriptDiagnostics();render();}};
       scriptDiagnostics();navigationCallbacks.current.onScriptSceneReady?.(scriptScene);

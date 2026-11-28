@@ -4,7 +4,7 @@ import type * as Three from 'three';
 type Role = Readonly<{key: string; branch: string}>;
 type DrawRoots = readonly Three.Mesh[];
 type SettledRole = Readonly<Role & {roots: DrawRoots}>;
-type RegisterRole = (role: Role, read: () => DrawRoots | undefined) => void;
+export type RegisterStaticShadowRole = (role: Role, read: () => DrawRoots | undefined) => void;
 
 /** An export-only owner supplies the independently declared role/branch set. */
 export function createStaticShadowRealization<T extends object>(
@@ -21,7 +21,7 @@ export function createStaticShadowRealization<T extends object>(
   const outcomes = new Map<string, () => DrawRoots | undefined>();
   let leaseCurrent: (() => boolean) | undefined;
   return {
-    attach(actualSource: T, mounted: () => boolean): RegisterRole | undefined {
+    attach(actualSource: T, mounted: () => boolean): RegisterStaticShadowRole | undefined {
       if (refused || leaseCurrent || actualSource !== source || !isCurrent() || !mounted()) {
         refused = true;
         return;
