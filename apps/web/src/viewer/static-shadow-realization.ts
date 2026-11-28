@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
 import type {ObservedShadowOptics} from './static-shadow-optics';
+import type {StaticShadowArtworkDemand, StaticShadowArtworkDemandResult} from './static-shadow-artwork-demand';
 
 type Role = Readonly<{key: string; branch: string}>;
 type DrawRoots = readonly Three.Mesh[];
@@ -14,6 +15,7 @@ export function createStaticShadowRealization<T extends object>(
   source: T,
   expectedRoles: readonly Role[],
   isCurrent: () => boolean,
+  artworkDemand?: StaticShadowArtworkDemand,
 ) {
   const expected = new Map<string, string>();
   let refused = expectedRoles.length === 0;
@@ -25,6 +27,9 @@ export function createStaticShadowRealization<T extends object>(
   const statuses = new Map<string, () => StaticShadowRoleStatus>();
   let leaseCurrent: (() => boolean) | undefined;
   let opticalObservation: (() => ObservedShadowOptics | undefined) | undefined;
+  const demand = artworkDemand && {signal:artworkDemand.signal,roles:artworkDemand.roles.map(role=>({...role}))};
+  let demandResult: StaticShadowArtworkDemandResult | undefined;
+  const current = () => !refused && isCurrent() && leaseCurrent?.() === true;
   return {
     attach(actualSource: T, mounted: () => boolean): RegisterStaticShadowRole | undefined {
       if (refused || leaseCurrent || actualSource !== source || !isCurrent() || !mounted()) {
@@ -40,6 +45,18 @@ export function createStaticShadowRealization<T extends object>(
         }
       };
     },
+    artworkDemand() {
+      if (!demand || !current()) return;
+      return {
+        signal:demand.signal,
+        roles:demand.roles,
+        current:()=>current()&&!demand.signal.aborted,
+        finish(result: StaticShadowArtworkDemandResult) {
+          if (demandResult === undefined) demandResult = result;
+        },
+      };
+    },
+    readArtworkDemandResult:()=>current()&&!demand?.signal.aborted ? demandResult : undefined,
     observeOptics(read: () => ObservedShadowOptics | undefined) {
       if (refused || opticalObservation || !isCurrent() || !leaseCurrent?.()) refused = true;
       else opticalObservation = read;
@@ -57,7 +74,7 @@ export function createStaticShadowRealization<T extends object>(
     // This closes the role roster only. Draw/material coverage is verified by
     // the subsequent encoder against these exact live producer references.
     read(): readonly SettledRole[] | undefined {
-      if (refused || !isCurrent() || !leaseCurrent?.() || outcomes.size !== expected.size) return;
+      if (!current() || demand && (demand.signal.aborted || demandResult!=='complete') || outcomes.size !== expected.size) return;
       const roles: SettledRole[] = [];
       const seen = new Set<Three.Mesh>();
       for (const [key, branch] of expected) {
@@ -69,7 +86,7 @@ export function createStaticShadowRealization<T extends object>(
         }
         roles.push({key, branch, roots: [...roots]});
       }
-      if (!refused && isCurrent() && leaseCurrent()) return roles;
+      if (current() && !demand?.signal.aborted) return roles;
     },
   };
 }

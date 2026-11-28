@@ -96,6 +96,7 @@ import {registerInstallationShadowRoles} from './viewer/static-shadow-installati
 import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
 import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings';
 import {registerShadowOptics} from './viewer/static-shadow-optics';
+import {planStaticShadowArtworkDemand,runStaticShadowArtworkDemand,type StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
 import { embeddedPNGManager } from './embedded-glb.js';
@@ -710,6 +711,7 @@ export function GeometryPreview({
       const registerShadowRole=publicSource&&!session&&!editingEnabled
         ? staticShadowRealization?.attach(document,()=>!disposed&&!gpuLost&&!abort.signal.aborted&&model.visible&&model.parent===scene)
         : undefined;
+      const ownedArtworkDemand=registerShadowRole?staticShadowRealization?.artworkDemand():undefined;
       const editTargets=new Map<string,InstanceType<typeof three.Object3D>>();
       const rooms = new Map<string, InstanceType<typeof three.Group>>(),
         surfaces = new Map<string, InstanceType<typeof three.Group>>();
@@ -2381,6 +2383,8 @@ export function GeometryPreview({
           failed = new Set<string>();
         const desired = new Map<string, string>();
         const pending=new Map<string,string>(), transitions=new Map<string,DetailTransition>(), retryAfter=new Map<string,number>(), awaySince=new Map<string,number>();
+        type ArtworkDemandSource={art:(typeof arts)[number];asset:(typeof arts)[number]['assets'][number]};
+        const shadowDemandSources=ownedArtworkDemand?new Map<string,{identity:StaticShadowArtworkRole;source:ArtworkDemandSource}>():undefined;
         const shadowPlacements=registerShadowRole?new Map<string,ReturnType<typeof observeStaticShadowPlacement>>():undefined;
         if(registerShadowRole&&shadowPlacements){
           for(const placement of document.placements){
@@ -2395,7 +2399,9 @@ export function GeometryPreview({
               return active.has(art.revisionId)?'ready':'deferred';
             });
             shadowPlacements.set(id,observation);
-            registerShadowRole({key:`placement/${id}/artwork`,branch:'ordinary-primary-glb'},observation.read,observation.status);
+            const key=`placement/${id}/artwork`;
+            shadowDemandSources?.set(key,{identity:{key,artworkRevisionId:art.revisionId,assetId:asset.id,bytes:asset.bytes,sha256:asset.sha256},source:{art,asset}});
+            registerShadowRole({key,branch:'ordinary-primary-glb'},observation.read,observation.status);
           }
         }
         const attention=new ArtworkAttention();
@@ -2525,6 +2531,7 @@ export function GeometryPreview({
         };
         growAssetLimits();
         const evictOffroomArtwork=(id:string)=>{
+          if(ownedArtworkDemand)return;
           const old=objects.get(id),assetId=active.get(id);
           if(!old)return;
           for(const placement of ordered.filter(item=>item.artworkRevisionId===id)){
@@ -2828,8 +2835,8 @@ export function GeometryPreview({
         };
         const entranceAssets=new Map<string,(typeof arts)[number]['assets'][number]>();
         let entrancePlanUnavailable=false;
-        const request = (art: (typeof arts)[number], full = false, prepareOnly=false, detailPromotion=false, manual=false, sourceFallback?:(typeof art.assets)[number]):void => {
-          if(publicDisplayStopped)return;
+        const request = (art: (typeof arts)[number], full = false, prepareOnly=false, detailPromotion=false, manual=false, sourceFallback?:(typeof art.assets)[number],owned=false):Promise<LoadResult>|undefined => {
+          if(publicDisplayStopped||ownedArtworkDemand&&!owned||owned&&(!ownedArtworkDemand?.current()||!sourceFallback))return;
           const ownsDetail=art.revisionId===detailPinnedArtwork;
           if(detailPromotion?(!sharedDetail||!ownsDetail):ownsDetail)return;
           // A new request supersedes only its own material-wait marker.
@@ -2899,7 +2906,7 @@ export function GeometryPreview({
           if(ready&&prepareOnly)return;
           const cached=byteCache.get(inventory.id);
           let downloadOnly=false;
-          if(!ready&&full&&authoredImagePair(art)){
+          if(!owned&&!ready&&full&&authoredImagePair(art)){
             try{
               const costKey=`${inventory.id}/${imageBudget.maxTextureSize}`,known=imageDecodeCeilings.get(costKey);
               const ceiling=cached?assetDecodeReserve(art,inventory,imageBudget,cached):known??imageFullDecodeCeiling(art,inventory,imageBudget)!;
@@ -2930,7 +2937,7 @@ export function GeometryPreview({
               const {object}=result;
               const current=settleAssetGeneration(pending,art.revisionId,key);
               if(!object){update();return;}
-              if (disposed || !current || desired.get(art.revisionId) !== inventory.id) {
+              if (disposed || !current || desired.get(art.revisionId) !== inventory.id || owned&&!ownedArtworkDemand?.current()) {
                 discardResult(result);
                 return;
               }
@@ -3054,6 +3061,11 @@ export function GeometryPreview({
               const current=settleAssetGeneration(pending,art.revisionId,key);
               // A late non-abort failure belongs to its old request, not its successor.
               if(!current){if(error?.name==='AbortError'&&!task.started)tasks.delete(key);if(!disposed)update();return;}
+              if(owned){
+                if(!task.started)tasks.delete(key);
+                if(!disposed){if(error?.name!=='AbortError')failed.add(art.revisionId);update();}
+                return;
+              }
               if (!disposed) {
                 if(error?.name === 'AbortError'){stage(inventory.id,task.started?'cancel-requested':'cancelled-settled',undefined,key);if(!task.started)tasks.delete(key);update();return;}
                 if(deferredByMaterialLoad(error?.message,floorSettled,surfaceSettled)){
@@ -3109,6 +3121,7 @@ export function GeometryPreview({
               }
             }).finally(()=>{detailTransfer?.finish();stages.settled(inventory.id,key);});
           update();
+          if(owned)return scheduled;
         };
         const reclaimForCurrent=()=>{
           // Let one ready-before-swap downgrade settle before reclaiming another.
@@ -3192,6 +3205,7 @@ export function GeometryPreview({
         const entranceOptionalAttempted=new Set<string>();
         const queueOptional=(art:(typeof arts)[number],inventory:(typeof arts)[number]['assets'][number],
             assetId:string,compatibleOnEnter:boolean,load:(signal:AbortSignal,key:string)=>Promise<void>,coverCurrent?:()=>boolean)=>{
+          if(ownedArtworkDemand)return;
           entranceOptionalAttempted.add(assetId);
           const key=`entrance-encoded/${assetId}/${sequence++}`;
           const owned:OptionalArtwork={key,artId:art.revisionId,assetId,compatibleOnEnter,coverCurrent};
@@ -3317,6 +3331,7 @@ export function GeometryPreview({
         const demandWalls=document.surfaces.filter(value=>value.type==='wall').map(value=>surfaces.get(value.id.toLowerCase())!).filter(Boolean);
         const demandBounds=new Map<string,{matrix:InstanceType<typeof three.Matrix4>;points:InstanceType<typeof three.Vector3>[];box:InstanceType<typeof three.Box3>;center:InstanceType<typeof three.Vector3>}>();
         const automaticDemand=()=>{
+          if(ownedArtworkDemand)return;
           if(entranceOptional&&(renderer.domElement.ownerDocument.hidden||suspendedRef.current||publicDisplayStopped||entranceOptional.coverCurrent?.()===false))cancelIncompatibleOptional();
           if(disposed||gpuLost||xrActive.current||publicDisplayStopped||!demandContext().observeWall||(!automatic&&!immersive))return;
           const now=performance.now();camera.updateMatrixWorld();model.updateMatrixWorld(true);
@@ -3576,6 +3591,7 @@ export function GeometryPreview({
         viewingCallback.current?.(viewingBridge);
         let acquiredModelDrain:Promise<void>|undefined;
         const mountSharedDetail:SharedDetailPreview=async input=>{
+          if(ownedArtworkDemand)throw Error('DETAIL_ARTWORK_UNAVAILABLE');
           releaseOptionalShadows();
           const mountEpoch=++detailMountEpoch;
           const signal=AbortSignal.any([abort.signal,input.signal]);
@@ -4011,6 +4027,7 @@ export function GeometryPreview({
         detailEntry.current.mountPreview=mountSharedDetail;
         cancelSharedDetail=()=>cancelDetail?.();
         const preparePublicThumbnail=()=>{
+          if(ownedArtworkDemand)return;
           const cache=publicThumbnailCacheRef.current;
           if(!cache||disposed||gpuLost||xrActive.current||sharedDetail||suspendedRef.current||renderer.domElement.ownerDocument.hidden||renderer.domElement.style.visibility==='hidden'){cancelPublicThumbnail();return;}
           if(publicThumbnailTask||scheduler.stats().active||scheduler.stats().queued)return;
@@ -4033,6 +4050,7 @@ export function GeometryPreview({
           }catch{releaseContact();contactReceivers=undefined;renderer.domElement.dataset.supportContactShadows='unavailable';}
         };
         const updateOptionalShadowMaps=()=>{
+          if(ownedArtworkDemand)return;
           if(compactQuality||authoredShadowCount()<2||releaseExtraShadows||disposed||gpuLost||publicDisplayStopped||sharedDetail||!floorSettled||!surfaceSettled||!contactFurnishingsSettled)return;
           if(pending.size||materialBudgetDeferred.size||residentMinimumWait.size||optionalResidentWaits.size||scheduler.stats().active||scheduler.stats().queued)return;
           // Off-room lazy assets need not all coexist before an idle map can
@@ -4093,7 +4111,26 @@ export function GeometryPreview({
           automaticDemand();
           render();
         };
-        if(entranceReadiness){entrancePhaseAction.current=applyEntrancePhase;applyEntrancePhase();}
+        if(ownedArtworkDemand){
+          const signal=AbortSignal.any([abort.signal,ownedArtworkDemand.signal]);
+          const current=()=>ownedArtworkDemand.current()&&!signal.aborted&&!disposed&&!gpuLost&&!publicDisplayStopped;
+          const jobs=shadowDemandSources?.size===document.placements.length
+            ? planStaticShadowArtworkDemand(ownedArtworkDemand.roles,shadowDemandSources):undefined;
+          const roleKey=(key:string)=>key.slice('placement/'.length,-'/artwork'.length);
+          const result=await runStaticShadowArtworkDemand(jobs,current,async({art,asset})=>{
+            signal.throwIfAborted();
+            if(!current())throw Error('STATIC_SHADOW_SOURCE_CHANGED');
+            const scheduled=request(art,false,false,false,false,asset,true);
+            const key=pending.get(art.revisionId);
+            if(!scheduled||!key)throw Error('STATIC_SHADOW_REQUEST_UNAVAILABLE');
+            const cancel=()=>scheduler.cancel(key);
+            signal.addEventListener('abort',cancel,{once:true});
+            if(signal.aborted)cancel();
+            try{await scheduled;}finally{signal.removeEventListener('abort',cancel);await scheduler.drain();}
+          },key=>shadowPlacements?.get(roleKey(key))?.status()==='verified');
+          ownedArtworkDemand.finish(result);
+          if(result!=='complete'||!current())return;
+        }else if(entranceReadiness){entrancePhaseAction.current=applyEntrancePhase;applyEntrancePhase();}
         else for (const art of arts.slice(0, viewerBudget.entranceAssets))request(art);
         update();
         if(hasWorkspaceFurnishings){
