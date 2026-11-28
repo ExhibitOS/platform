@@ -310,3 +310,4 @@ export * from './track-spot-aiming-resolver.js';
 export * from './static-room-indirect.js';
 
 export * from './static-shadow-bake.js';
+export * from './static-shadow-spot-coverage.js';
