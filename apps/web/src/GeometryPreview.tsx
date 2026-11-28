@@ -62,6 +62,7 @@ import {surfaceTextureFor,materialFor} from '@exhibitos/studio-contract';
 import {floorFor,floorMaterial,validateStudioFloors,MATERIAL_NAMESPACE,type StudioMaterials} from '@exhibitos/studio-contract';
 import {surfacePanels as panels,wallFinishesFor} from '@exhibitos/studio-contract';
 import {installArchitecturalFinishes} from './architectural-finishes-renderer';
+import {observeStaticShadowRoots,type StaticShadowRealization} from './viewer/static-shadow-realization';
 import {installPlaques,plaqueTextureReserve} from './plaque-renderer';
 import {createMapThumbnailRoster,mapThumbnailRosterReserve,type MapThumbnailSnapshot} from './viewer/map-thumbnail';
 import {publicThumbnailReserve,type createPublicThumbnailCache} from './viewer/public-thumbnail';
@@ -156,6 +157,7 @@ export function GeometryPreview({
   viewerBudget,
   resourceBudget,
   onSceneSnapshotReady,
+  staticShadowRealization,
   suspendNavigation = false,
   onNavigationState,
   onCameraPose,
@@ -249,6 +251,7 @@ export function GeometryPreview({
   viewerBudget?: DeviceBudget;
   /** Editor host resource accounting; does not enable visitor navigation. */
   resourceBudget?: Pick<DeviceBudget,'maxCacheBytes'|'maxTransitionBytes'|'maxTextureSize'|'maxSceneTriangles'|'sceneAdmission'|'viewerPolicy'>;
+  staticShadowRealization?: StaticShadowRealization<Document>;
   onSceneSnapshotReady?:(source:{document:Document;capture:SceneSnapshotCapture;idle():boolean}|null)=>void;
   suspendNavigation?: boolean;
   onNavigationState?: (state: NavigationState) => void;
@@ -700,6 +703,9 @@ export function GeometryPreview({
       const reportSpaceLighting=()=>{renderer.domElement.dataset.spaceLighting=JSON.stringify({settings:spaceLighting??null,baselineIntensity:hemisphere.intensity,reflectionIntensity:scene.environment?scene.environmentIntensity:0,environmentReady:!!scene.environment,solarIntensity:sun.intensity});};
       reportSpaceLighting();
       scene.add(sun);
+      const registerShadowRole=publicSource&&!session&&!editingEnabled
+        ? staticShadowRealization?.attach(document,()=>!disposed&&!gpuLost&&!abort.signal.aborted&&model.visible&&model.parent===scene)
+        : undefined;
       const editTargets=new Map<string,InstanceType<typeof three.Object3D>>();
       const rooms = new Map<string, InstanceType<typeof three.Group>>(),
         surfaces = new Map<string, InstanceType<typeof three.Group>>();
@@ -743,6 +749,11 @@ export function GeometryPreview({
           const geometry=new three.PlaneGeometry(room.dimensions.width,room.dimensions.depth),floorMaterial=new three.MeshStandardMaterial({...floorAppearance(binding),side:three.DoubleSide,transparent:!!editingRef.current&&transparentSpace,opacity:editingRef.current&&transparentSpace ? .32:1,depthWrite:!editingRef.current||!transparentSpace});
           const floor=new three.Mesh(geometry,floorMaterial);floor.rotation.x=-Math.PI/2;floor.userData.editorSelection={kind:'room',id:room.id};floor.userData.catalogImplicitFloor=true;group.add(floor);
           floorUvs(three,geometry,floor,binding);floorTextures.add(floorMaterial,binding);owned.push(geometry,floorMaterial);
+          if(registerShadowRole){
+            const read=observeStaticShadowRoots(three,group,()=>group.children.filter(child=>child.userData.catalogImplicitFloor===true));
+            registerShadowRole({key:`room/${room.id.toLowerCase()}/implicit-floor`,branch:'implicit-floor'},
+              ()=>group.parent===model&&group.visible?read():undefined);
+          }
         }
       }
       const styledWalls=new Set(wallFinishesFor(document).map(w=>w.surfaceId.toLowerCase())),surfaceMaterials=new Map<string,InstanceType<typeof three.MeshStandardMaterial>>();
@@ -790,6 +801,15 @@ export function GeometryPreview({
 
       });
       const architecturalFinishes=installArchitecturalFinishes(three,document,surfaces,surfaceMaterials,workspacePlan.targets);owned.push(architecturalFinishes);
+      if(registerShadowRole){
+        for(const surface of document.surfaces){
+          const id=surface.id.toLowerCase(),room=rooms.get(surface.roomId.toLowerCase()),group=surfaces.get(id);
+          if(!room||!group)continue;
+          const read=observeStaticShadowRoots(three,group,()=>group.children);
+          registerShadowRole({key:`surface/${id}`,branch:styledWalls.has(id)?'architectural-finish':'surface-panels'},
+            ()=>group.parent===room&&room.parent===model&&group.visible&&room.visible?read():undefined);
+        }
+      }
       if(architecturalFinishes.records.length)renderer.domElement.dataset.architecturalFinishes=JSON.stringify(architecturalFinishes.records);
       for (const opening of editingEnabled ? document.openings : []) {
         const geometry = new three.PlaneGeometry(
@@ -4175,6 +4195,7 @@ export function GeometryPreview({
     immersive,
     fillHost,
     snapshotEnabled,
+    staticShadowRealization,
     initialSnapshot,
     qualityScope,
     nativeVariantKey,

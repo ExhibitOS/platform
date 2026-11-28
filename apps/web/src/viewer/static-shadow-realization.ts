@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type * as Three from 'three';
+
+type Role = Readonly<{key: string; branch: string}>;
+type DrawRoots = readonly Three.Mesh[];
+type SettledRole = Readonly<Role & {roots: DrawRoots}>;
+type RegisterRole = (role: Role, read: () => DrawRoots | undefined) => void;
+
+/** An export-only owner supplies the independently declared role/branch set. */
+export function createStaticShadowRealization<T extends object>(
+  source: T,
+  expectedRoles: readonly Role[],
+  isCurrent: () => boolean,
+) {
+  const expected = new Map<string, string>();
+  let refused = expectedRoles.length === 0;
+  for (const {key, branch} of expectedRoles) {
+    if (!key || !branch || expected.has(key)) refused = true;
+    expected.set(key, branch);
+  }
+  const outcomes = new Map<string, () => DrawRoots | undefined>();
+  let leaseCurrent: (() => boolean) | undefined;
+  return {
+    attach(actualSource: T, mounted: () => boolean): RegisterRole | undefined {
+      if (refused || leaseCurrent || actualSource !== source || !isCurrent() || !mounted()) {
+        refused = true;
+        return;
+      }
+      leaseCurrent = mounted;
+      return ({key, branch}, read) => {
+        if (expected.get(key) !== branch || outcomes.has(key)) refused = true;
+        else outcomes.set(key, read);
+      };
+    },
+    // This closes the role roster only. Draw/material coverage is verified by
+    // the subsequent encoder against these exact live producer references.
+    read(): readonly SettledRole[] | undefined {
+      if (refused || !isCurrent() || !leaseCurrent?.() || outcomes.size !== expected.size) return;
+      const roles: SettledRole[] = [];
+      const seen = new Set<Three.Mesh>();
+      for (const [key, branch] of expected) {
+        const roots = outcomes.get(key)?.();
+        if (!roots?.length) return;
+        for (const root of roots) {
+          if (!root || seen.has(root)) return;
+          seen.add(root);
+        }
+        roles.push({key, branch, roots: [...roots]});
+      }
+      if (!refused && isCurrent() && leaseCurrent()) return roles;
+    },
+  };
+}
+
+export type StaticShadowRealization<T extends object> = ReturnType<typeof createStaticShadowRealization<T>>;
+
+/** Report the same settled producer roots, or refuse a missing/replaced/extra draw. */
+export function observeStaticShadowRoots(
+  three: typeof Three,
+  parent: Three.Object3D,
+  currentChildren: () => readonly Three.Object3D[],
+) {
+  const roots = [...currentChildren()];
+  return (): DrawRoots | undefined => {
+    const now = currentChildren();
+    if (now.length !== roots.length) return;
+    const meshes: Three.Mesh[] = [];
+    for (const [index, root] of roots.entries()) {
+      if (now[index] !== root || root.parent !== parent || !root.visible || root.children.length ||
+        !(root instanceof three.Mesh) || Array.isArray(root.material) && !root.material.length) return;
+      meshes.push(root);
+    }
+    return meshes;
+  };
+}
