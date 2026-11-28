@@ -94,6 +94,7 @@ import {benchesFor,experienceFor,furnishingsFor,furnishingWalkingCollisionLookup
 import {installDecor} from './installation-renderer';
 import {registerInstallationShadowRoles} from './viewer/static-shadow-installations';
 import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
+import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
 import { embeddedPNGManager } from './embedded-glb.js';
@@ -860,6 +861,8 @@ export function GeometryPreview({
       }
       const plaques=installPlaques(three,document,rooms,compactQuality);owned.push(plaques);
       const benches=installBenches(three,document,rooms);owned.push(benches);
+      const shadowFurnishings=registerShadowRole
+        ? registerFurnishingShadowRoles(three,document,model,rooms,benches.groups,registerShadowRole) : undefined;
       const installation=installDecor(three,document,rooms);owned.push(installation);setInstallationIssueCount(installation.issues.length);
       for(const placement of document.placements){const group=installation.groups.get(placement.id.toLowerCase()),art=document.artworks.find(value=>value.revisionId.toLowerCase()===placement.artworkRevisionId.toLowerCase());if(group&&art)group.userData.viewerArtworkType=art.artworkType;}
       const scriptLights=new Map<string,{light:InstanceType<typeof three.Light>;original:number}>();
@@ -1211,7 +1214,14 @@ export function GeometryPreview({
       let snapshotFurnishingsSettled=false;
       let catalogBenchReady:(id:string)=>boolean=()=>false,catalogOtherReady:(kind:string,id:string)=>boolean=()=>false;
       let contactBench:{model:Object3D;hostId:string}|undefined;
-      if(benchReserve&&benchSource){const catalog=installPrivateCatalogBench(three,document,rooms,benches.groups,abort.signal,benchSource.check,()=>disposed||gpuLost,viewerBudget?.maxTriangles??20000,(model,hostId)=>{contactBench={model,hostId};shadowPass.invalidate();render();},benchSource,resources?.maxTextureSize??2048);owned.push(catalog);catalogBenchReady=catalog.ready;catalogSettled.push(catalog.start().then(status=>{if(!disposed&&!gpuLost)renderer.domElement.dataset.privateCatalogBench=status;}));}
+      if(benchReserve&&benchSource){const catalog=installPrivateCatalogBench(three,document,rooms,benches.groups,abort.signal,benchSource.check,()=>disposed||gpuLost,viewerBudget?.maxTriangles??20000,(model,hostId)=>{contactBench={model,hostId};shadowPass.invalidate();render();},benchSource,resources?.maxTextureSize??2048);owned.push(catalog);catalogBenchReady=catalog.ready;catalogSettled.push(catalog.start().then(status=>{
+        if(disposed||gpuLost)return;
+        if(status==='ready'&&contactBench&&publicSource&&'revision' in benchSource&&benchSource.revision===publicSource.revisionSha256){
+          const {hostId,model:replacement}=contactBench;
+          shadowFurnishings?.settleCatalogueBench(hostId,()=>catalog.ready(hostId)?replacement:undefined);
+        }
+        renderer.domElement.dataset.privateCatalogBench=status;
+      }));}
       let settleInstallationRoles:ReturnType<typeof registerInstallationShadowRoles>|undefined;
       if(otherReserve){const catalog=installCatalogOtherVisuals(three,otherFurnishings,rooms,lightDetails.fixtures,installation.pedestals,abort.signal,()=>disposed||gpuLost,sceneTriangleLimit(viewerBudget??nativeModelBudget,!!(session&&!publicSource&&ownerWorkspaceFurnishings)),()=>{walkingActions.current?.refreshFurnishingCollisions?.();shadowPass.invalidate();render();},{scene,enabled:collisionEnabled},scriptLights,(id,status)=>{fixtureGate.settle(id,status);reportFixtureSupport();shadowPass.invalidate();});catalogFurnishingCollisions=catalog.collisions;catalogOtherReady=catalog.ready;owned.push(catalog);catalogSettled.push(catalog.start().then(status=>{
         if(!disposed&&!gpuLost){
@@ -4092,7 +4102,9 @@ export function GeometryPreview({
             renderer.domElement.dataset.workspaceFurnishings=JSON.stringify({reason:error.message,sceneBudget:error.sceneBudget});
             furnishingWarning='일부 비품이 이 관람 환경의 3D 표시 예산을 넘어 보이지 않아요. 텍스트 관람에서 전체 작품 정보를 확인할 수 있어요.';update();return;
           }
-          const result=await ownerFurnishings.start();contactFurnishingsSettled=true;if(!disposed){renderer.domElement.dataset.workspaceFurnishings=JSON.stringify(result);if(result.failed)furnishingWarning='일부 비품을 불러오지 못했어요. 텍스트 관람에서 전체 작품 정보를 확인할 수 있어요.';workspaceFurnishingsChanged();update();}
+          const settledOwner=ownerFurnishings,result=await settledOwner.start();
+          shadowFurnishings?.settleWorkspace(id=>settledOwner.settledPublicPlacement(id));
+          contactFurnishingsSettled=true;if(!disposed){renderer.domElement.dataset.workspaceFurnishings=JSON.stringify(result);if(result.failed)furnishingWarning='일부 비품을 불러오지 못했어요. 텍스트 관람에서 전체 작품 정보를 확인할 수 있어요.';workspaceFurnishingsChanged();update();}
         }
         return;
       }

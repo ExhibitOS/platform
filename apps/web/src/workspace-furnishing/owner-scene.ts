@@ -130,5 +130,14 @@ export function createOwnerFurnishingScene(options:{three:typeof Three;renderer:
   for(let node:Three.Object3D|null=handle.object;node;node=node.parent)if(!node.visible)return 'pending';
   return 'ready';
  };
- return {start,enforce,dispose,ledger,availability,readout,trianglePressure,seatAvailability,publicBarrier,stoolVisible,seatVisuals:()=>new Map([...mountedSeats].filter(([,handle])=>handle.object.visible).map(([id,handle])=>[id,handle.object])),walkingCollisions:()=>[...mountedCollision.values()],reservePreview:(draws:number,triangles:number)=>scope.reserve(draws,triangles),stats:()=>({loaded,failed})};
+ // Export observes only the publication's committed placement outcome, after
+ // the shared rights reveal. Attachment roles use separate producer contracts.
+ const settledPublicPlacement=(id:string)=>{
+  if(!finished||checking||!options.modelSource||!options.publicAuthority?.valid()||availability(id)!=='ready')return;
+  const key=id.toLowerCase();
+  const rows=visualRows.filter(row=>row.id.toLowerCase()===key);
+  if(rows.length!==1||rows[0]!.frameAttachment||rows[0]!.openingAttachment)return;
+  return mountedVisuals.get(key)?.object;
+ };
+ return {start,enforce,dispose,ledger,availability,readout,trianglePressure,seatAvailability,publicBarrier,stoolVisible,settledPublicPlacement,seatVisuals:()=>new Map([...mountedSeats].filter(([,handle])=>handle.object.visible).map(([id,handle])=>[id,handle.object])),walkingCollisions:()=>[...mountedCollision.values()],reservePreview:(draws:number,triangles:number)=>scope.reserve(draws,triangles),stats:()=>({loaded,failed})};
 }
