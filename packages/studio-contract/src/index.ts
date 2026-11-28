@@ -311,3 +311,4 @@ export * from './static-room-indirect.js';
 
 export * from './static-shadow-bake.js';
 export * from './static-shadow-spot-coverage.js';
+export * from './ordinary-static-shadow-producer.js';

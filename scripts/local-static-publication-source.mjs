@@ -67,7 +67,8 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
   if(!stat.isDirectory()||(stat.mode&0o777n)!==0o700n||stat.uid!==BigInt(process.geteuid())||
       BigInt.asUintN(64,stat.dev).toString()!==device||BigInt.asUintN(64,stat.ino).toString()!==inode)fail();
  };
- const {entries,read}=await verifyTree('.', {sourceManifestSha256,indexSha256,publicationId,revisionSha256},cancelled,checkRoot);
+ const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
+ const {entries,read}=await verifyTree('.',basePins,cancelled,checkRoot);
  if(!entries.has('index.html')||entries.has('studio.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
  let bodySha256;
  try{
@@ -80,8 +81,13 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
   if(publication?.id!==publicationId||publication.revisionSha256!==revisionSha256||publication.status!=='published')fail();
   bodySha256=member.sha256;
  }catch(error){if(error.message==='REFRESH_CANCELLED')throw error;fail();}
+ const source=Object.freeze({publicationId,revisionSha256,indexSha256,bodySha256});
+ // Exact manifest equality also preserves the checked index/body join. This
+ // stays in the same held cwd; the owner must keep it immutable until commit.
+ const revalidate=async()=>{await verifyTree('.',basePins,cancelled,checkRoot);};
  // The caller can enumerate but cannot mutate the manifest witnesses used by read.
- return {bodySha256,entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read};
+ return Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
+  entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});
 }
 
 // The retained private-editor export is recognized only by its complete known
