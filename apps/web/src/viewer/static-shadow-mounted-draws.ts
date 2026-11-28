@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
 import type {StaticShadowRealization} from './static-shadow-realization';
+import {hasDiffuseFloorReferenceEnvironmentHook} from './render-quality';
 
 type SettledRole = NonNullable<ReturnType<StaticShadowRealization<object>['read']>>[number];
 type Side = 'front' | 'back' | 'double';
 type Provenance = Readonly<{sha256: string; roots: readonly Three.Mesh[]}>;
-type ObservedDraw = Readonly<{
+export type ObservedDraw = Readonly<{
   key: string;
   positions: Float32Array;
   indices: Uint32Array;
@@ -13,7 +14,7 @@ type ObservedDraw = Readonly<{
   reverseWinding: boolean;
   material: Readonly<{mode: 'opaque'; renderSide: Side; shadowSide: Side}>;
 }>;
-type ObservedRole =
+export type ObservedRole =
   | Readonly<{key: string; outcome: 'observed'; provenanceSha256: string; draws: readonly ObservedDraw[]}>
   | Readonly<{key: string; outcome: 'unresolved'; reason: 'source' | 'geometry' | 'material' | 'budget'}>;
 
@@ -24,7 +25,8 @@ function shadowMaterial(three: typeof Three, value: Three.Material): ObservedDra
     !value.depthTest || !value.depthWrite || !value.colorWrite || value.stencilWrite || value.polygonOffset ||
     value.blending !== three.NormalBlending || value.depthFunc !== three.LessEqualDepth ||
     value.clipShadows || value.clippingPlanes?.length ||
-    value.onBeforeCompile !== three.Material.prototype.onBeforeCompile ||
+    (value.onBeforeCompile !== three.Material.prototype.onBeforeCompile &&
+      !hasDiffuseFloorReferenceEnvironmentHook(value)) ||
     value.customProgramCacheKey !== three.Material.prototype.customProgramCacheKey) return;
   const side = (input: Three.Side): Side | undefined => input === three.FrontSide ? 'front'
     : input === three.BackSide ? 'back' : input === three.DoubleSide ? 'double' : undefined;
