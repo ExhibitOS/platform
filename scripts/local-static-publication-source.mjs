@@ -8,6 +8,9 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const sha=/^[a-f0-9]{64}$/;
 const safe=p=>typeof p==='string'&&p.length<=240&&/^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(p)&&p.split('/').every(x=>x!=='.'&&x!=='..'&&!x.endsWith('.'));
 const fail=()=>{throw Error('REFRESH_SOURCE_INVALID');};
+const manifestLimit=2*1024*1024, fileLimit=25*1024*1024, entryLimit=20000, totalLimit=512*1024*1024;
+const shadowNamespace='local-static-shadow';
+const baseStages=new WeakMap();
 
 // Each component is checked; the opened file itself may not be a symlink.
 async function readRegular(root,path,limit,cancelled,checkRoot){
@@ -22,10 +25,10 @@ async function readRegular(root,path,limit,cancelled,checkRoot){
 
 async function verifyTree(root,{sourceManifestSha256,indexSha256,publicationId,revisionSha256},cancelled,checkRoot,rejectPath){
  if(!sha.test(sourceManifestSha256)||!sha.test(indexSha256)||!sha.test(revisionSha256))fail();
- const manifestBytes=await readRegular(root,'static-export-manifest.json',2*1024*1024,cancelled,checkRoot);if(digest(manifestBytes)!==sourceManifestSha256)fail();
+ const manifestBytes=await readRegular(root,'static-export-manifest.json',manifestLimit,cancelled,checkRoot);if(digest(manifestBytes)!==sourceManifestSha256)fail();
  let manifest;try{manifest=JSON.parse(manifestBytes);}catch{fail();}
- if(manifest.format!=='exhibitos-static-publication-v1'||manifest.publicationId!==publicationId||manifest.revisionSha256!==revisionSha256||manifest.indexSha256!==indexSha256||!Array.isArray(manifest.files)||manifest.files.length>20000)fail();
- let total=0;const entries=new Map();for(const entry of manifest.files){if(!safe(entry.path)||rejectPath?.(entry.path)||entry.path==='static-export-manifest.json'||entries.has(entry.path)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>25*1024*1024||!sha.test(entry.sha256))fail();total+=entry.bytes;if(total>512*1024*1024)fail();entries.set(entry.path,entry);}
+ if(manifest.format!=='exhibitos-static-publication-v1'||manifest.publicationId!==publicationId||manifest.revisionSha256!==revisionSha256||manifest.indexSha256!==indexSha256||!Array.isArray(manifest.files)||manifest.files.length>entryLimit)fail();
+ let total=0;const entries=new Map();for(const entry of manifest.files){if(!safe(entry.path)||rejectPath?.(entry.path)||entry.path==='static-export-manifest.json'||entries.has(entry.path)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>fileLimit||!sha.test(entry.sha256))fail();total+=entry.bytes;if(total>totalLimit)fail();entries.set(entry.path,entry);}
  if(entries.get('static-publication-index.json')?.sha256!==indexSha256)fail();
  const pending=new Set(entries.keys());
  const directories=new Set([...entries.keys()].flatMap(path=>{const parts=path.split('/');return parts.slice(0,-1).map((_,i)=>parts.slice(0,i+1).join('/'));}));
@@ -33,7 +36,7 @@ async function verifyTree(root,{sourceManifestSha256,indexSha256,publicationId,r
  await walk(root);if(pending.size)fail();
  const read=async path=>{const entry=entries.get(path);if(!entry)fail();const bytes=await readRegular(root,path,entry.bytes,cancelled,checkRoot);if(bytes.length!==entry.bytes||digest(bytes)!==entry.sha256)fail();return bytes;};
  for(const path of entries.keys())await read(path);
- return {entries,read};
+ return {entries,read,manifest,manifestBytes,total};
 }
 
 /** Verify the complete source export and expose only pinned public index/data. */
@@ -48,7 +51,7 @@ export async function localStaticPublicationSource(request,{cancelled=()=>false}
 const uint64=value=>typeof value==='string'&&/^[1-9][0-9]{0,19}$/.test(value)&&BigInt(value)<=0xffffffffffffffffn;
 const exactKeys=(value,keys)=>value&&typeof value==='object'&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 // Paths have passed the ASCII-only safe check before applying this reservation.
-const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()==='local-static-shadow';
+const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()===shadowNamespace;
 
 /** Verify the complete base of a Native-owned ordinary export. The owner
  * starts a dedicated worker in the held stage directory and keeps all writers
@@ -71,7 +74,7 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  };
  const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
  const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedShadowPath);
- const {entries,read}=await verifyBase();
+ const {entries,read,manifest,manifestBytes,total}=await verifyBase();
  if(!entries.has('index.html')||entries.has('studio.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
  let bodySha256;
  try{
@@ -89,8 +92,81 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  // stays in the same held cwd; the owner must keep it immutable until commit.
  const revalidate=async()=>{await verifyBase();};
  // The caller can enumerate but cannot mutate the manifest witnesses used by read.
- return Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
+ const stage=Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
   entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});
+ baseStages.set(stage,{manifest,manifestBytes,total});
+ return stage;
+}
+
+const sameSource=(a,b)=>b&&a.publicationId===b.publicationId&&a.revisionSha256===b.revisionSha256&&
+ a.indexSha256===b.indexSha256&&a.bodySha256===b.bodySha256;
+
+/** Consume the same-job producer release to plan only an ordinary final
+ * manifest and its newly owned private members. The writer still owns stage
+ * mutation, final verification, cancellation and exclusive commit.
+ */
+export function planOrdinaryStaticShadowCompanions(stage,preparation){
+ const base=baseStages.get(stage);
+ if(!base||preparation?.status!=='ready')fail();
+ if(preparation.base?.manifestSha256!==stage.manifestSha256||!sameSource(stage.source,preparation.base.source)){
+  preparation.retire();
+  fail();
+ }
+ const release=preparation.take();
+ if(release?.status==='absent')return {status:'absent'};
+ if(release?.status!=='complete'||typeof release.canonicalBake!=='string'||
+    !Array.isArray(release.resources)||!release.resources.length||
+    // Keep one manifest file within the ordinary overall entry limit.
+    base.manifest.files.length+release.resources.length+1>=entryLimit)fail();
+ const descriptorSize=Buffer.byteLength(release.canonicalBake);
+ if(!descriptorSize||descriptorSize>fileLimit)fail();
+ const expected=new Map();
+ let descriptor;try{descriptor=JSON.parse(release.canonicalBake);}catch{fail();}
+ if(!sameSource(stage.source,descriptor?.source)||!Array.isArray(descriptor.variants))fail();
+ for(const variant of descriptor.variants){
+  if(!Array.isArray(variant?.projections))fail();
+  for(const projection of variant.projections){
+   const resource=projection?.resource;
+   if(typeof resource?.sha256!=='string'||!sha.test(resource.sha256)||
+      !Number.isSafeInteger(resource.bytes)||resource.bytes<=0||resource.bytes>fileLimit||
+      (expected.has(resource.sha256)&&expected.get(resource.sha256)!==resource.bytes))fail();
+   expected.set(resource.sha256,resource.bytes);
+  }
+ }
+ if(expected.size!==release.resources.length)fail();
+
+ let total=base.total+descriptorSize;
+ const resources=new Map();
+ for(const {sha256,data} of release.resources){
+  if(typeof sha256!=='string'||!sha.test(sha256)||resources.has(sha256)||
+     !(data instanceof Uint8Array)||!data.byteLength||data.byteLength>fileLimit||
+     expected.get(sha256)!==data.byteLength)fail();
+  total+=data.byteLength;
+  if(total>totalLimit||digest(data)!==sha256)fail();
+  resources.set(sha256,data);
+ }
+ const descriptorBytes=Buffer.from(release.canonicalBake);
+ const descriptorSha256=digest(descriptorBytes);
+ const companions=[
+  {path:`${shadowNamespace}/${descriptorSha256}.json`,bytes:descriptorSize,sha256:descriptorSha256,data:descriptorBytes},
+  ...[...resources.keys()].sort().map(sha256=>{
+   const data=resources.get(sha256);
+   return {path:`${shadowNamespace}/${sha256}.bin`,bytes:data.byteLength,sha256,data};
+  }),
+ ];
+
+ // The ordinary exporter emits compact JSON ending in its files array.
+ // Extend only that array so every original manifest row keeps its exact bytes.
+ const {manifest,manifestBytes}=base;
+ if(!manifest.files.length||Object.keys(manifest).at(-1)!=='files'||
+    !manifestBytes.equals(Buffer.from(JSON.stringify(manifest))))fail();
+ const rows=companions.map(({path,bytes,sha256})=>({path,bytes,sha256}));
+ const suffix=Buffer.from(','+JSON.stringify(rows).slice(1)+'}');
+ const manifestSize=manifestBytes.length-2+suffix.length;
+ if(manifestSize>manifestLimit||total+manifestSize>totalLimit)fail();
+ const finalManifest=Buffer.concat([manifestBytes.subarray(0,-2),suffix],manifestSize);
+ return {status:'complete',baseManifestSha256:stage.manifestSha256,
+  companions,manifest:finalManifest,manifestSha256:digest(finalManifest)};
 }
 
 // The retained private-editor export is recognized only by its complete known

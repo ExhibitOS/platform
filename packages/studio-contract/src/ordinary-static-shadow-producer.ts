@@ -48,7 +48,7 @@ type Release =
 
 export type OrdinaryShadowPreparation =
   | {status: 'invalid' | 'retired'}
-  | {status: 'ready'; take(): Release | undefined; retire(): void};
+  | {status: 'ready'; readonly base: BaseIdentity; take(): Release | undefined; retire(): void};
 
 const sha256 = (value: string) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 const positiveInteger = (value: number) => Number.isSafeInteger(value) && value > 0;
@@ -133,7 +133,8 @@ export async function prepareOrdinaryStaticShadowOutput(
     if (!current()) return {status: 'retired'};
     await base.revalidate();
     if (!current()) return {status: 'retired'};
-    const verified = await owner.verifyFinalOrdinarySource(Object.freeze({source, manifestSha256}));
+    const pins = Object.freeze({source, manifestSha256});
+    const verified = await owner.verifyFinalOrdinarySource(pins);
     if (!current() || !verified) return {status: 'retired'};
 
     const retire = () => {
@@ -141,11 +142,11 @@ export async function prepareOrdinaryStaticShadowOutput(
       signal.removeEventListener('abort', retire);
     };
     signal.addEventListener('abort', retire, {once: true});
-    return {status: 'ready', retire, take() {
+    return Object.freeze({status: 'ready' as const, base: pins, retire, take() {
       const result = release;
       retire();
       return current() ? result : undefined;
-    }};
+    }});
   } catch {
     return {status: current() ? 'invalid' : 'retired'};
   }

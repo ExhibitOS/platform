@@ -55,7 +55,7 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    const {join,dirname}=await import('node:path');
    const {createHash}=await import('node:crypto');
    const {sourceURL,request,root,moved,row,html}=JSON.parse(process.argv[1]);
-   const {localStaticPublicationSource,verifiedOrdinaryBaseStage}=await import(sourceURL);
+   const {localStaticPublicationSource,planOrdinaryStaticShadowCompanions,verifiedOrdinaryBaseStage}=await import(sourceURL);
    const invalid=/REFRESH_SOURCE_INVALID/;
    await assert.rejects(verifiedOrdinaryBaseStage({...request,sourceDir:root}),invalid);
    await assert.rejects(verifiedOrdinaryBaseStage({...request,rootIdentity:{...request.rootIdentity,inode:(BigInt(request.rootIdentity.inode)+1n).toString()}}),invalid);
@@ -90,6 +90,39 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    }
    await writeFile(manifestName,stock);
    await verified.revalidate();
+   const bindRelease=(release,pins=verified)=>{
+    const preparation={status:'ready',base:{source:pins.source,manifestSha256:pins.manifestSha256},
+     retire(){release=undefined;},
+     take(){const value=release;this.retire();return value;}};
+    return preparation;
+   };
+   assert.deepEqual(planOrdinaryStaticShadowCompanions(verified,bindRelease({status:'absent'})),{status:'absent'});
+   const resource=Buffer.from('opaque fake projection bytes');
+   const sha256=sha(resource);
+   const descriptor=JSON.stringify({source:verified.source,variants:['compact','detailed'].map(quality=>({
+    quality,projections:[{resource:{sha256,bytes:resource.length}}],
+   }))});
+   const candidate={status:'complete',canonicalBake:descriptor,resources:[{sha256,data:resource}]};
+   const preparation=bindRelease(candidate);
+   const plan=planOrdinaryStaticShadowCompanions(verified,preparation);
+   assert.equal(plan.status,'complete');
+   assert.equal(plan.baseManifestSha256,verified.manifestSha256);
+   assert.deepEqual(plan.companions.map(entry=>entry.path),[
+    'local-static-shadow/'+sha(Buffer.from(descriptor))+'.json','local-static-shadow/'+sha256+'.bin',
+   ]);
+   assert.equal(plan.companions[0].data.toString(),descriptor);
+   assert.deepEqual(plan.companions[1].data,resource);
+   assert.ok(plan.manifest.subarray(0,stock.length-2).equals(stock.subarray(0,-2)));
+   assert.deepEqual(JSON.parse(plan.manifest).files.slice(0,original.files.length),original.files);
+   assert.equal(plan.manifestSha256,sha(plan.manifest));
+   assert.deepEqual(await readFile(manifestName),stock);
+   assert.deepEqual(await readFile(row.path),await verified.read(row.path));
+   assert.equal((await verified.read('index.html')).toString(),html);
+   await assert.rejects(readFile('local-static-shadow/'+sha256+'.bin'),{code:'ENOENT'});
+   assert.throws(()=>planOrdinaryStaticShadowCompanions(verified,preparation),invalid);
+   assert.throws(()=>planOrdinaryStaticShadowCompanions({...verified},bindRelease(candidate)),invalid);
+   assert.throws(()=>planOrdinaryStaticShadowCompanions(verified,bindRelease(candidate,{...verified,manifestSha256:'b'.repeat(64)})),invalid);
+   assert.throws(()=>planOrdinaryStaticShadowCompanions(verified,bindRelease({...candidate,resources:[{sha256,data:Buffer.alloc(resource.length)}]})),invalid);
    verified.entries.set('extra',{bytes:0});
    await assert.rejects(verified.read('extra'),invalid);
    await rm(row.path);
