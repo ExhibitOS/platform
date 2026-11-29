@@ -4,7 +4,7 @@ import {sha256} from '@exhibitos/storage';
 import {validateLifecycle} from '@exhibitos/spec';
 import type {Pool} from 'pg';
 import {expect,it} from 'vitest';
-import {addRoomSupplementalCeilingFill,applyFurnishingCommand,ensureOrdinaryRoomBaseLight,furnishingsFor,INSTALLATION_NAMESPACE,lightAttachmentPose,lightAttachmentsFor,lightDetailsFor,lightKelvinLinear,LIGHT_DETAILS_NAMESPACE,ROOM_CEILING_FILL_PROFILE,setLightDetails,validateArchitecture,validateFurnishings,validateStudioLightDetails} from '@exhibitos/studio-contract';
+import {addRoomSupplementalCeilingFill,applyFurnishingCommand,ensureOrdinaryRoomBaseLight,furnishingsFor,INSTALLATION_NAMESPACE,lightAttachmentPose,lightAttachmentsFor,lightDetailsFor,lightKelvinLinear,LIGHT_ATTACHMENT_NAMESPACE,LIGHT_DETAILS_NAMESPACE,ROOM_CEILING_FILL_PROFILE,setLightDetails,validateArchitecture,validateFurnishings,validateStudioLightDetails} from '@exhibitos/studio-contract';
 import {newDraft} from '../../web/src/drafts/example.ts';
 import {newLight,newPlacement,syntheticArtwork} from '../../web/src/placement/model.ts';
 import {newDoor,newRoom,whiteCubeSurfaces} from '../../web/src/geometry/model.ts';
@@ -147,8 +147,7 @@ it('proposes, saves and reopens one ordinary draft with ten linked rooms and one
  let revision=3;
  const session={id:randomUUID(),user_id:userId,tenant_id:tenantId,role:'admin',csrf_hash:sha256(Buffer.from(csrf)),
   csrf_token:csrf,expires_at:new Date('2099-01-01T00:00:00Z')};
- const scope:NativeFixtureScope={workspaceId,tenantId,principalId:userId,exhibitionId:draft.exhibitionId,
-  head:'fixture-construction',requestId:randomUUID(),epoch:randomUUID(),sequence:1};
+ const epoch=randomUUID();
  const dimensions={width:12,height:4,depth:8};
  const rooms=Array.from({length:10},(_,i)=>newRoom(`Room ${i+1}`,dimensions,{
   position:[i*12,0,0],rotation:[0,0,0,1],scale:[1,1,1],
@@ -192,9 +191,18 @@ it('proposes, saves and reopens one ordinary draft with ten linked rooms and one
   }
  }
  draft.candidate.extensions={...draft.candidate.extensions,[INSTALLATION_NAMESPACE]:{version:1,placements:installed}};
- for(let i=0;i<commands.length-1;i++){
-  draft.candidate=nativeLightObjectProposal(draft.candidate,commands[i]!,{...scope,sequence:i+1}).candidate;
+ // Start with a saved head that already has 99 validated bindings.
+ const details=lightDetailsFor(draft.candidate),attachments=lightAttachmentsFor(draft.candidate);
+ for(const {light,settings,attachment} of commands.slice(0,-1)){
+  const lightId=randomUUID();
+  draft.candidate.lights.push({...light,id:lightId});
+  details.push({...settings,lightId});
+  if(attachment)attachments.push({...attachment,lightId});
  }
+ draft.candidate.extensions={...draft.candidate.extensions,
+  [LIGHT_DETAILS_NAMESPACE]:{version:1,lights:details} as unknown as NonNullable<typeof draft.candidate.extensions>[string],
+  [LIGHT_ATTACHMENT_NAMESPACE]:{version:1,lights:attachments} as unknown as NonNullable<typeof draft.candidate.extensions>[string],
+ };
 
  const lifecycle=validateLifecycle(draft);
  expect(lifecycle.valid,JSON.stringify(lifecycle.errors.slice(0,4))).toBe(true);
@@ -222,7 +230,7 @@ it('proposes, saves and reopens one ordinary draft with ten linked rooms and one
   'x-csrf-token':csrf,'if-match':oldHead};
  try{
   const proposal=await app.inject({method:'POST',url:url+'/native-authoring-proposal',headers,payload:{
-   expectedRevision:revision,request:{...commands.at(-1),version:1,epoch:scope.epoch,sequence:100,tenantId,
+   expectedRevision:revision,request:{...commands.at(-1),version:1,epoch,sequence:100,tenantId,
     principalId:userId,requestId:randomUUID()},
   }});
   expect(proposal.statusCode,proposal.body).toBe(200);
