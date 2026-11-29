@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
-import {LIGHT_DETAILS_LIMITS, type LightDetails} from '@exhibitos/studio-contract';
+import {UPPER_ANGULAR_LIGHT_PROFILE_LIMIT, type LightDetails} from '@exhibitos/studio-contract';
 
 type Profile = NonNullable<LightDetails['angularProfile']>;
 const spotInfo = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
@@ -12,7 +12,7 @@ export function createUpperAngularLighting(
 ) {
   const slotCount = profiles.size;
   if (!slotCount) return;
-  if (slotCount > LIGHT_DETAILS_LIMITS.bindings) throw Error('UPPER_ANGULAR_SPOT_LIMIT');
+  if (slotCount > UPPER_ANGULAR_LIGHT_PROFILE_LIMIT) throw Error('UPPER_ANGULAR_SPOT_LIMIT');
   const slots = new Map([...profiles.keys()].map((spot, index) => [spot, index]));
   const planes = Array.from({length: slotCount}, () => new three.Vector4());
   const uniform = {value: planes};
