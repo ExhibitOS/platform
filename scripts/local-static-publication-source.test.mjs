@@ -70,6 +70,19 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    assert.equal((await (await verifiedOrdinaryBaseStage(request)).read('index.html')).toString(),html);
    const manifestName='static-export-manifest.json';
    const stock=await readFile(manifestName);
+   const {openNativeOrdinaryShadowObserver}=await import(new URL('./native-ordinary-shadow-observer.mjs',sourceURL));
+   const observerModule=Buffer.from('export const heldSourceTest=true;');
+   const observer=await openNativeOrdinaryShadowObserver(verified,{
+    bytes:observerModule,sha256:createHash('sha256').update(observerModule).digest('hex'),
+   },new AbortController().signal);
+   const observerUrl=observer.origin+'/'+manifestName;
+   const options={headers:{cookie:'exhibitos_shadow_observer='+observer.cookie}};
+   try{
+    const response=await fetch(observerUrl,options);
+    assert.equal(response.status,200);
+    assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),request.sourceManifestSha256);
+   }finally{await observer.retire();}
+   await assert.rejects(fetch(observerUrl,options));
    const borrowed=await verified.readManifest();
    assert.deepEqual(borrowed,stock);
    borrowed.fill(0);
