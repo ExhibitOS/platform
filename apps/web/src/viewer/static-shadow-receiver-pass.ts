@@ -6,12 +6,14 @@ import {hasDiffuseFloorReferenceEnvironmentHook} from './render-quality';
 import {completeDetailCommands} from './detail-command-completion';
 import {AssetReleaseUnconfirmedError} from './loading';
 import {ownStaticShadowReceiverFrames} from './static-shadow-receiver-frame';
+import {bindStaticShadowReceiverNormals} from './static-shadow-receiver-normals';
 
 type Quality = 'detailed'|'compact';
 type Light = Parameters<typeof resolveDirectLightSlots>[3][number];
-// current rechecks the independently authorized draw geometry/pose, including
-// the actual normal bytes and affine normal transform, not just the stamp here.
-type Receiver = Readonly<{key:string;mesh:Three.Mesh;group:number|null;material:Three.MeshStandardMaterial;current:()=>boolean}>;
+// current rechecks independently authorized draw geometry and pose. This pass
+// separately joins the shared detached normal proof for each covered draw.
+type Receiver = Readonly<{key:string;mesh:Three.Mesh;group:number|null;material:Three.MeshStandardMaterial;
+  normalSha256:string;current:()=>boolean}>;
 type Projection = Readonly<{sourceId:string;width:number;height:number;bytes:Uint8Array;sha256:string;
   clipFromWorld:readonly number[];normalBias:number;bias:number;radius:number;intensity:number}>;
 type Variant = Readonly<{quality:Quality;projection:readonly Projection[];
@@ -75,7 +77,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   const groupsByMesh=new Map<Three.Mesh,Set<number|null>>();
   for(const row of receivers){
     const groups=groupsByMesh.get(row.mesh)??new Set<number|null>();
-    if(groups.has(row.group)||row.group!==null&&(!Number.isSafeInteger(row.group)||row.group<0))return;
+    if(!sha.test(row.normalSha256)||groups.has(row.group)||row.group!==null&&(!Number.isSafeInteger(row.group)||row.group<0))return;
     groups.add(row.group);groupsByMesh.set(row.mesh,groups);
     const sources=[...edges.get(row.key)??[]].sort(), group=byMaterial.get(row.material);
     if(group){
@@ -83,19 +85,8 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
       group.rows.push(row);
     }else byMaterial.set(row.material,{rows:[row],sources,flatShading:row.material.flatShading});
   }
-  const normals = new Map<Three.Mesh,{attribute:Three.BufferAttribute;array:Float32Array;version:number}>();
-  for(const {mesh} of receivers){
-    if(normals.has(mesh))continue;
-    const attribute=mesh.geometry.getAttribute('normal');
-    if(!(attribute instanceof three.BufferAttribute)||!(attribute.array instanceof Float32Array)||attribute.normalized||attribute.gpuType!==three.FloatType||
-      attribute.itemSize!==3||attribute.count!==mesh.geometry.getAttribute('position')?.count||
-      attribute.array.length!==3*attribute.count||!attribute.count)return;
-    for(let i=0;i<attribute.array.length;i+=3){
-      const x=attribute.array[i]!,y=attribute.array[i+1]!,z=attribute.array[i+2]!;
-      if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!(x*x+y*y+z*z>0))return;
-    }
-    normals.set(mesh,{attribute,array:attribute.array,version:attribute.version});
-  }
+  type NormalReceipt=NonNullable<Awaited<ReturnType<typeof bindStaticShadowReceiverNormals>>>;
+  const normals=new Map<Three.Mesh,NormalReceipt>();
   const bindingsCurrent=()=>{
     if(!owner.current()||gl.isContextLost()||renderer.xr.isPresenting||renderer.localClippingEnabled||renderer.clippingPlanes.length||
       renderer.capabilities.logarithmicDepthBuffer||renderer.capabilities.reversedDepthBuffer||
@@ -105,11 +96,8 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     for(const {rows,flatShading} of byMaterial.values())for(const row of rows){
       const {mesh,material,group}=row;
       const normal=normals.get(mesh);
-      if (!normal||!row.current()||mesh.constructor!==three.Mesh||!mesh.layers.test(camera.layers)||
+      if (!normal?.current()||normal.sha256!==row.normalSha256||!row.current()||mesh.constructor!==three.Mesh||!mesh.layers.test(camera.layers)||
         mesh.onBeforeRender!==three.Object3D.prototype.onBeforeRender||mesh.onAfterRender!==three.Object3D.prototype.onAfterRender||
-        mesh.geometry.getAttribute('normal')!==normal.attribute||normal.attribute.array!==normal.array||
-        normal.attribute.version!==normal.version||normal.attribute.count*3!==normal.array.length||
-        normal.attribute.itemSize!==3||normal.attribute.normalized||normal.attribute.gpuType!==three.FloatType||
         'isInstancedBufferGeometry' in mesh.geometry&&mesh.geometry.isInstancedBufferGeometry||
         material.constructor!==three.MeshStandardMaterial||!material.visible||material.transparent||material.opacity!==1||
         material.alphaTest!==0||material.alphaHash||material.alphaToCoverage||material.alphaMap||material.wireframe||
@@ -140,7 +128,6 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     });
     return complete&&seen.size===receivers.length;
   };
-  if(!bindingsCurrent())return;
   const receiverSlots=new Map<Three.MeshStandardMaterial,ReceiverShaderSlot[]>();
   for(const [material,{sources}] of byMaterial){
     if(!sources.length)continue;
@@ -172,7 +159,15 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   if(!Number.isSafeInteger(input.maxOwnedBytes)||!Number.isSafeInteger(allocation)||allocation>input.maxOwnedBytes)return;
   const reserved=owner.reserve(allocation);
   if(!reserved)return;
-  const release=reserved;
+  const releases=[reserved];
+  let charged=allocation;
+  const chargeNormals=(bytes:number)=>{
+    if(!Number.isSafeInteger(bytes)||bytes<1||bytes>input.maxOwnedBytes-charged)return false;
+    const release=owner.reserve(bytes);
+    if(!release)return false;
+    charged+=bytes;releases.push(release);
+    return true;
+  };
   const textures:Three.DataTexture[]=[];
   const detachStorage:(()=>void)[]=[];
   const restores:(()=>void)[]=[];
@@ -193,9 +188,17 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     textures.length=0;
     detachStorage.length=0;
     restores.length=0;
-    release();
+    normals.clear();
+    releases.forEach(release=>release());
+    releases.length=0;
   }
   try{
+    for(const {mesh,normalSha256,current} of receivers){
+      const found=normals.get(mesh)??await bindStaticShadowReceiverNormals(three,mesh,owner.current,chargeNormals);
+      if(!found||found.sha256!==normalSha256||!current())return;
+      normals.set(mesh,found);
+    }
+    if(!bindingsCurrent())return;
     for(const {row} of layouts)for(const projection of row.projection){
       const copy=new Uint8Array(projection.bytes);
       if(hex(new Uint8Array(await crypto.subtle.digest('SHA-256',copy)))!==projection.sha256||!bindingsCurrent())return;
