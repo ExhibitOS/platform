@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {PassThrough} from 'node:stream';
+import {staticShadowInventorySha256,staticSpotSamplingPolicySha256} from '@exhibitos/studio-contract';
 import test from 'node:test';
 import {runNativeOrdinaryShadowExport} from './native-ordinary-shadow-export-runner.mjs';
 
@@ -21,6 +22,29 @@ const frame=value=>{
  const header=Buffer.alloc(4);header.writeUInt32BE(bytes.length);
  return Buffer.concat([header,bytes]);
 };
+async function linkedSettlement(pixels){
+ const sha256=createHash('sha256').update(pixels).digest('hex');
+ const transform=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+ const projection={key:'spot-depth',light:'spot',kind:'perspective',clipFromWorld:transform,near:.2,far:8,casters:['wall']};
+ const inventory={source,realizationPolicySha256:'6'.repeat(64),variants:['compact','detailed'].map(quality=>({
+  quality,expectedRoleKeys:['surface'],expectedLightKeys:['spot'],roles:[{key:'surface',outcome:'drawn',provenanceSha256:'7'.repeat(64),
+  draws:[{key:'wall',geometrySha256:'8'.repeat(64),worldFromLocal:transform,casts:true,receives:true,
+   material:{mode:'opaque',renderSide:'double',shadowSide:'double'}}]}],
+  lights:[{key:'spot',kind:'spot',participates:true,realizationSha256:'9'.repeat(64)}],
+  coverage:[{light:'spot',receiver:'wall',proofSha256:'5'.repeat(64),status:'covered',
+   casters:['wall'],outsideCasters:[],projections:[projection.key]}],projections:[projection],
+ }))};
+ const sampling=inventory.variants.map(({quality})=>({quality,projection:projection.key,light:'spot',
+  width:8,height:8,normalBias:.01,bias:-.0001,radius:0,intensity:1,
+  geometry:{beamHalfAngle:.45,projectionHalfAngle:1,projectionAspect:1,spatialGuard:.03,filterInset:.4,minimumNear:.01}}));
+ const inventorySha256=await staticShadowInventorySha256(inventory);
+ const projectionPolicySha256=await staticSpotSamplingPolicySha256(inventory,sampling);
+ assert.ok(inventorySha256&&projectionPolicySha256);
+ return {...absence,status:'complete',settlementVersion:1,
+  plan:{baseManifestSha256,inventory,inventorySha256,projectionPolicySha256,sampling},
+  captures:sampling.map(({quality,light,width,height})=>({quality,light,width,height,sha256,bytes:pixels.length})),
+ };
+}
 function fixture(){
  const input=new PassThrough(),stdout=new PassThrough(),sent=[];
  let bytes=Buffer.alloc(0),observed,binary,checks=[];
@@ -87,21 +111,36 @@ test('requires and reuses the exact staged base for the settled ordinary absence
  assert.equal(f.sent.at(-1).kind,'final');
  assert.equal(f.sent.at(-1).receipt.manifestSha256,baseManifestSha256);
 });
-test('keeps independent plan metadata separate from received bounded binary resources',async()=>{
+test('maps retired frames into one verified candidate and deduplicates exact payloads before final',async()=>{
  const f=fixture();await f.waitBase;
- const pixels=Buffer.from([1,2,3,4]),sha256=createHash('sha256').update(pixels).digest('hex');
- const plan={inventory:{source},projectionPolicySha256:'e'.repeat(64),maxResources:1,maxResourceBytes:4,maxResourceTotalBytes:4};
- const candidate={source,version:1};
- const settled={...absence,status:'complete',plan,observation:{candidate,resources:[{sha256,bytes:4}]}};
+ const pixels=Buffer.alloc(4*8*8,17),settled=await linkedSettlement(pixels);
  await f.begin();await f.finish();
- f.input.write(Buffer.concat([frame(settled),frame(pixels)]));
+ f.input.write(Buffer.concat([frame(settled),frame(pixels),frame(pixels)]));
  await f.run;
- assert.deepEqual(f.observed?.plan,plan);
- assert.deepEqual(f.observed?.observation.candidate,candidate);
+ assert.equal(f.observed?.plan.projectionPolicySha256,settled.plan.projectionPolicySha256);
+ assert.equal(f.observed?.observation.candidate.inventorySha256,settled.plan.inventorySha256);
+ assert.equal(f.observed?.observation.candidate.variants.length,2);
  assert.deepEqual(f.binary,[pixels]);
- // The allocated binary witness is zeroed once the exporter returns.
- assert.deepEqual(f.observed?.observation.resources,[{sha256,data:Buffer.alloc(4)}]);
+ const [resource]=f.observed?.observation.resources;
+ assert.equal(resource.sha256,settled.captures[0].sha256);
+ assert.deepEqual(resource.data,new Uint8Array(pixels.length));
  assert.equal(f.sent.at(-1).shadow.status,'complete');
+});
+test('refuses the superseded wire shape, duplicate, missing or mislabelled captures, and raw digest drift',async()=>{
+ const pixels=Buffer.alloc(4*8*8,17),settled=await linkedSettlement(pixels);
+ for(const bad of [
+  {...settled,settlementVersion:undefined,observation:{}},
+  {...settled,captures:[settled.captures[0],settled.captures[0]]},
+  {...settled,captures:settled.captures.slice(0,1)},
+  {...settled,captures:[{...settled.captures[0],light:'foreign'},settled.captures[1]]},
+  {...settled,captures:[{...settled.captures[0],sha256:'1'.repeat(64)},settled.captures[1]]},
+ ]){
+  const f=fixture();await f.waitBase;await f.begin();await f.finish();
+  f.input.write(Buffer.concat([frame(bad),frame(pixels),frame(pixels)]));
+  await assert.rejects(f.run,/STATIC_NATIVE_SHADOW_PROTOCOL/);
+  assert.equal(f.observed,undefined);
+  assert.equal(f.sent.at(-1).kind,'observer-retired');
+ }
 });
 test('refuses bad ACK, early settlement and tail data without producing a final receipt',async()=>{
  const bad=fixture();await bad.waitBase;
@@ -128,9 +167,7 @@ test('rejects EOF after any short frame header and destroys stdin',async()=>{
  }
 });
 test('rejects short JSON and binary bodies at EOF before delivering them',async()=>{
- const pixels=Buffer.from([1,2,3,4]),sha256=createHash('sha256').update(pixels).digest('hex');
- const plan={inventory:{source},projectionPolicySha256:'e'.repeat(64),maxResources:1,maxResourceBytes:4,maxResourceTotalBytes:4};
- const settled={...absence,status:'complete',plan,observation:{candidate:{source,version:1},resources:[{sha256,bytes:4}]}};
+ const pixels=Buffer.alloc(4*8*8,17),settled=await linkedSettlement(pixels);
  const shortJson=frame(absence);
  shortJson.writeUInt32BE(shortJson.length-3);
  const shortBinary=frame(pixels).subarray(0,-1);

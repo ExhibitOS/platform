@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {isAbsolute} from 'node:path';
+import {encodeOrdinaryStaticShadowSettlement} from '@exhibitos/studio-contract';
 import {parseStaticJson} from '../apps/web/src/static-json.mjs';
 import {exportNativeOrdinaryShadowStage} from './export-static-publication.mjs';
 import {openNativeOrdinaryShadowObserver,readNativeStaticShadowModule} from './native-ordinary-shadow-observer.mjs';
@@ -73,22 +74,26 @@ function createReceiver(input,signal,abort){
  };
 }
 
-function settledResources(observation,plan){
- if(!exact(observation,['candidate','resources'])||!Array.isArray(observation.resources)||
-    !exact(plan,['inventory','projectionPolicySha256','maxResources','maxResourceBytes','maxResourceTotalBytes'])||
-    !sha(plan.projectionPolicySha256)||!positive(plan.maxResources,RESOURCES)||
-    !positive(plan.maxResourceBytes,RESOURCE)||!positive(plan.maxResourceTotalBytes,TOTAL)||
-    !positive(observation.resources.length,plan.maxResources))throw invalid();
- const seen=new Set();
+function settledCaptures(returned,base,source){
+ const {plan,captures}=returned;
+ if(!exact(plan,['baseManifestSha256','inventory','inventorySha256','projectionPolicySha256','sampling'])||
+    plan.baseManifestSha256!==base||!sameSource(plan.inventory?.source,source)||
+    !sha(plan.inventorySha256)||!sha(plan.projectionPolicySha256)||
+    !Array.isArray(plan.sampling)||!Array.isArray(captures)||!positive(captures.length,RESOURCES)||
+    plan.sampling.length!==captures.length)throw invalid();
  let total=0;
- for(const row of observation.resources){
-  if(!exact(row,['sha256','bytes'])||!sha(row.sha256)||seen.has(row.sha256)||
-     !positive(row.bytes,plan.maxResourceBytes))throw invalid();
+ const seen=new Set();
+ for(const row of captures){
+  if(!exact(row,['quality','light','width','height','sha256','bytes'])||
+     !['compact','detailed'].includes(row.quality)||typeof row.light!=='string'||!row.light.length||row.light.length>200||
+     !positive(row.width,RESOURCE)||!positive(row.height,RESOURCE)||
+     !sha(row.sha256)||!positive(row.bytes,RESOURCE)||row.bytes!==4*row.width*row.height)throw invalid();
+  const id=JSON.stringify([row.quality,row.light]);
   total+=row.bytes;
-  if(total>plan.maxResourceTotalBytes)throw invalid();
-  seen.add(row.sha256);
+  if(seen.has(id)||total>TOTAL)throw invalid();
+  seen.add(id);
  }
- return observation.resources;
+ return captures;
 }
 
 /** The installed Native owner authenticates the channel by creating the
@@ -99,6 +104,7 @@ export async function runNativeOrdinaryShadowExport({
  origin,publicationId,runtimeRoot,output,input=process.stdin,stdout=process.stdout,
  exporter=exportNativeOrdinaryShadowStage,overallSignal=AbortSignal.timeout(720000),
  readRenderer=readNativeStaticShadowModule,openObserver=openNativeOrdinaryShadowObserver,
+ encode=encodeOrdinaryStaticShadowSettlement,
 }){
  const url=new URL(origin);
  if(output!=='.'||typeof runtimeRoot!=='string'||!isAbsolute(runtimeRoot)||
@@ -107,6 +113,7 @@ export async function runNativeOrdinaryShadowExport({
  const controller=new AbortController(),abort=()=>controller.abort(invalid());
  const signal=AbortSignal.any([controller.signal,overallSignal]),pipe=createReceiver(input,signal,abort);
  const ownedBytes=[];
+ let encoded;
  stdout.on('error',abort);
  const json=async limit=>{
   const bytes=await pipe.read(limit);
@@ -185,16 +192,18 @@ export async function runNativeOrdinaryShadowExport({
       pipe.seal();
       return {observation:{...observationBase,status:'absent',resources:[]}};
      }
-     if(returned.status!=='complete'||!exact(returned,[...keys,'plan','observation']))throw invalid();
-     const resources=[];
-     for(const {sha256,bytes} of settledResources(returned.observation,returned.plan)){
-      const data=await pipe.read(RESOURCE,bytes);
-      ownedBytes.push(data);
-      resources.push({sha256,data});
+     if(returned.status!=='complete'||returned.settlementVersion!==1||
+        !exact(returned,[...keys,'settlementVersion','plan','captures']))throw invalid();
+     const captures=[];
+     for(const {bytes,...row} of settledCaptures(returned,base,stage.source)){
+      const pixels=await pipe.read(RESOURCE,bytes);
+      ownedBytes.push(pixels);
+      captures.push({...row,source:stage.source,manifestSha256:base,pixels});
      }
      pipe.seal();
-     return {plan:returned.plan,observation:{...observationBase,status:'complete',
-      candidate:returned.observation.candidate,resources}};
+     encoded=await encode(returned.plan,captures,()=>!signal.aborted);
+     if(!encoded||signal.aborted)throw invalid();
+     return {plan:encoded.plan,observation:encoded.observation};
     });
    },
   }});
@@ -202,7 +211,9 @@ export async function runNativeOrdinaryShadowExport({
    throw invalid();
   await send({...frameContext,kind:'final',receipt:result.receipt,shadow:result.shadow});
  }finally{
-  for(const bytes of ownedBytes)bytes.fill(0);
-  pipe.close();
+  try{encoded?.close();}finally{
+   for(const bytes of ownedBytes)bytes.fill(0);
+   pipe.close();
+  }
  }
 }
