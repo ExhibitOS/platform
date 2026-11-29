@@ -37,6 +37,8 @@ export type MountedStaticShadowDepthRequest = Readonly<{
     {maxScalars:number;maxReferences:number};
   // Synchronous borrow. The consumer must copy into its own budget before return.
   consume:(value:Readonly<{width:number;height:number;pixels:Uint8Array}>)=>void;
+  started?:()=>void;
+  settled?:(outcome:'complete'|'declined'|'unconfirmed')=>void;
 }>;
 
 const sameArray = (left:ArrayLike<unknown>,right:ArrayLike<unknown>) =>
@@ -131,6 +133,7 @@ export async function captureMountedStaticShadowDepth<T extends PublicPublicatio
       if(pixels&&current()){
         try{consume({width:result.width,height:result.height,pixels});}
         finally{pixels.fill(0);}
+        return true;
       }
     }finally{
       result.close();

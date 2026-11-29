@@ -7,6 +7,8 @@ import {loadStaticPublication} from './static-publication-source';
 import {DEVICE_BUDGETS} from './viewer/loading';
 import type {SceneSnapshotCapture,SceneSnapshotInput} from './scene-snapshot';
 import type {PublicPublication} from './publication-client';
+export {captureOwnedExportShadow} from './headless-static-shadow';
+export {openPrivateStaticShadowCompanions} from './viewer/private-static-shadow-companions';
 
 /** Private immutable-export consumer. Native authentication/save remains with
  * its issuer; this page never opens a profile or impersonates a live CMS. */
