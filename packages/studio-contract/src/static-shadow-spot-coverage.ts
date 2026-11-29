@@ -55,6 +55,26 @@ function outsideEnvelope(min: Point, max: Point, xSlope: number, ySlope: number)
     closerToAxis(min[1], max[1]) > ySlope * deepest;
 }
 
+/** Shared angular and filter-footprint admission for both bounds paths. */
+type GuardedAperture={beamSlope:number;horizontalSlope:number;verticalSlope:number;usableSlope:number};
+export function staticSpotGuardedAperture(policy:StaticSpotGeometryPolicy):
+  GuardedAperture|Extract<StaticSpotCoverage,{status:'unresolved'}>{
+  const {beamHalfAngle, projectionHalfAngle, projectionAspect, spatialGuard, filterInset, minimumNear} = policy;
+  if (!halfAngle(beamHalfAngle) || !halfAngle(projectionHalfAngle) || !positive(projectionAspect) ||
+      !positive(spatialGuard) || !positive(minimumNear) || !Number.isFinite(filterInset) ||
+      filterInset < 0 || filterInset >= 1) return {status: 'unresolved', reason: 'projection'} as const;
+
+  const beamSlope = Math.tan(beamHalfAngle);
+  const verticalSlope = Math.tan(projectionHalfAngle);
+  const horizontalSlope = verticalSlope * projectionAspect;
+  const usableSlope = Math.min(horizontalSlope, verticalSlope) * (1 - filterInset);
+  if (!positive(horizontalSlope) || !positive(verticalSlope) || usableSlope <= beamSlope) {
+    return {status: 'unresolved', reason: 'sampling-footprint'} as const;
+  }
+
+  return {beamSlope,horizontalSlope,verticalSlope,usableSlope};
+}
+
 /**
  * Classify one settled spot across a whole opaque physical draw inventory.
  * The caller supplies conservative bounds from independently verified geometry
@@ -71,18 +91,10 @@ export function classifyStaticSpotCoverage(
   bounds: readonly StaticSpotDrawBounds[],
   policy: StaticSpotGeometryPolicy,
 ): StaticSpotCoverage {
-  const {beamHalfAngle, projectionHalfAngle, projectionAspect, spatialGuard, filterInset, minimumNear} = policy;
-  if (!halfAngle(beamHalfAngle) || !halfAngle(projectionHalfAngle) || !positive(projectionAspect) ||
-      !positive(spatialGuard) || !positive(minimumNear) || !Number.isFinite(filterInset) ||
-      filterInset < 0 || filterInset >= 1) return {status: 'unresolved', reason: 'projection'};
-
-  const beamSlope = Math.tan(beamHalfAngle);
-  const verticalSlope = Math.tan(projectionHalfAngle);
-  const horizontalSlope = verticalSlope * projectionAspect;
-  const usableSlope = Math.min(horizontalSlope, verticalSlope) * (1 - filterInset);
-  if (!positive(horizontalSlope) || !positive(verticalSlope) || usableSlope <= beamSlope) {
-    return {status: 'unresolved', reason: 'sampling-footprint'};
-  }
+  const aperture=staticSpotGuardedAperture(policy);
+  if('status' in aperture)return aperture;
+  const {beamSlope,horizontalSlope,verticalSlope}=aperture;
+  const {spatialGuard}=policy;
 
   const pending = new Set<string>();
   for (const key of expectedDrawKeys) {
@@ -117,6 +129,21 @@ export function classifyStaticSpotCoverage(
       farthest = Math.max(farthest, max[2]);
     }
   }
+  return finishCoverage(aperture,policy,{receivers,outsideReceivers,casters,outsideCasters,
+    nearest,farthest,nearestReceiver});
+}
+
+type CoverageDepths={
+  receivers:string[];outsideReceivers:string[];casters:string[];outsideCasters:string[];
+  nearest:number;farthest:number;nearestReceiver:number;
+};
+
+function finishCoverage(
+  aperture:GuardedAperture, policy:StaticSpotGeometryPolicy,
+  depths:CoverageDepths,
+):StaticSpotCoverage{
+  const {beamSlope,usableSlope}=aperture, {minimumNear,spatialGuard}=policy;
+  const {receivers,outsideReceivers,casters,outsideCasters,nearest,farthest,nearestReceiver}=depths;
   if (!receivers.length) return {status: 'outside', outsideReceivers: outsideReceivers.sort()};
 
   // Keep a strict extra separation from all guarded caster/receiver bounds.
@@ -134,4 +161,48 @@ export function classifyStaticSpotCoverage(
 
   return {status: 'covered', near, far, receivers: receivers.sort(), outsideReceivers: outsideReceivers.sort(),
     casters: casters.sort(), outsideCasters: outsideCasters.sort()};
+}
+
+
+export interface StaticSpotApertureDraw {
+  key:string;
+  receives:boolean;
+  casterDepths?:readonly [number,number];
+  receiverDepths?:readonly [number,number];
+}
+
+/** Close the exact draw roster after independently clipping its indexed
+ * triangles to the guarded caster and receiver apertures in light space. */
+export function classifyStaticSpotApertureCoverage(
+  expectedDrawKeys:readonly string[], draws:readonly StaticSpotApertureDraw[], policy:StaticSpotGeometryPolicy,
+):StaticSpotCoverage{
+  const aperture=staticSpotGuardedAperture(policy);
+  if('status' in aperture)return aperture;
+  const keys=new Set(expectedDrawKeys);
+  if(!keys.size||keys.size!==expectedDrawKeys.length||keys.size!==draws.length)return {status:'unresolved',reason:'inventory'};
+  const depths:CoverageDepths={receivers:[],outsideReceivers:[],casters:[],outsideCasters:[],
+    nearest:Infinity,farthest:-Infinity,nearestReceiver:Infinity};
+  const range=(values:readonly [number,number])=>values.length===2&&values.every(Number.isFinite)&&values[0]<=values[1];
+  const add=(values:readonly [number,number])=>{
+    const near=values[0]-policy.spatialGuard, far=values[1]+policy.spatialGuard;
+    if(!Number.isFinite(near)||!Number.isFinite(far)||near>=values[0]||far<=values[1])return;
+    depths.nearest=Math.min(depths.nearest,near);
+    depths.farthest=Math.max(depths.farthest,far);
+    return near;
+  };
+  for(const draw of draws){
+    if(!draw||!stableKey(draw.key)||!keys.delete(draw.key)||typeof draw.receives!=='boolean'||
+       draw.casterDepths&&!range(draw.casterDepths)||
+       draw.receiverDepths&&(!draw.receives||!draw.casterDepths||!range(draw.receiverDepths)))
+      return {status:'unresolved',reason:'inventory'};
+    (draw.casterDepths?depths.casters:depths.outsideCasters).push(draw.key);
+    if(draw.receives)(draw.receiverDepths?depths.receivers:depths.outsideReceivers).push(draw.key);
+    if(draw.casterDepths&&add(draw.casterDepths)===undefined)return {status:'unresolved',reason:'projection'};
+    if(draw.receiverDepths){
+      const near=add(draw.receiverDepths);
+      if(near===undefined)return {status:'unresolved',reason:'projection'};
+      depths.nearestReceiver=Math.min(depths.nearestReceiver,near);
+    }
+  }
+  return finishCoverage(aperture,policy,depths);
 }

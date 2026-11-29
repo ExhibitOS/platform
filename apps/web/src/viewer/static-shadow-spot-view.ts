@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
+import {classifyStaticSpotApertureCoverage,staticSpotGuardedAperture,
+  type StaticSpotApertureDraw,type StaticSpotGeometryPolicy} from '@exhibitos/studio-contract';
+import {guardedStaticSpotPlanes,staticSpotTriangleDepth} from './static-shadow-triangle-aperture';
 import type {ObservedShadowLight} from './static-shadow-optics';
 import type {ObservedDraw} from './static-shadow-mounted-draws';
 
@@ -106,6 +109,52 @@ export function createStaticShadowSpotView(
         results.push({key,min,max,receives});
       }
       if (current()) return results;
+    },
+    /** Reject whole-draw AABB false positives only with its effective indexed
+     * triangles, clipped against the same guarded aperture before rasterizing. */
+    coverage(expected:readonly string[],draws:readonly SpotDraw[],policy:StaticSpotGeometryPolicy,maxReferences:number){
+      if(!current()||policy.beamHalfAngle!==proof.angle||!Number.isSafeInteger(maxReferences)||maxReferences<0)return;
+      const aperture=staticSpotGuardedAperture(policy);
+      if('status' in aperture)return aperture;
+      const {beamSlope,horizontalSlope,verticalSlope}=aperture;
+      const caster=guardedStaticSpotPlanes(horizontalSlope,verticalSlope,policy.spatialGuard);
+      const receiver=guardedStaticSpotPlanes(beamSlope,beamSlope,policy.spatialGuard);
+      const result:StaticSpotApertureDraw[]=[];
+      const point=new three.Vector3(), world=new three.Matrix4();
+      let remaining=maxReferences;
+      for(const {key,positions,indices,worldFromLocal,receives} of draws){
+        if(!key||typeof receives!=='boolean'||!(positions instanceof Float32Array)||!(indices instanceof Uint32Array)||
+           !positions.length||positions.length%3||!indices.length||indices.length%3||!finiteAffine(worldFromLocal)||
+           indices.length>remaining)return;
+        remaining-=indices.length;
+        world.fromArray(worldFromLocal);
+        let casterMin=Infinity,casterMax=-Infinity,receiverMin=Infinity,receiverMax=-Infinity;
+        const vertex=(index:number):Point|undefined=>{
+          if(index>=positions.length/3)return;
+          point.fromArray(positions,index*3).applyMatrix4(world).applyMatrix4(view);
+          const value:Point=[point.x,point.y,-point.z];
+          if(finitePoint(value)&&value.every(component=>Math.abs(component)<=100000))return value;
+        };
+        for(let i=0;i<indices.length;i+=3){
+          const a=vertex(indices[i]!), b=vertex(indices[i+1]!), c=vertex(indices[i+2]!);
+          if(!a||!b||!c)return;
+          const triangle=[a,b,c] as const;
+          const depths=staticSpotTriangleDepth(triangle,caster);
+          if(depths){
+            casterMin=Math.min(casterMin,depths[0]);
+            casterMax=Math.max(casterMax,depths[1]);
+            const lit=receives?staticSpotTriangleDepth(triangle,receiver):undefined;
+            if(lit){
+              receiverMin=Math.min(receiverMin,lit[0]);
+              receiverMax=Math.max(receiverMax,lit[1]);
+            }
+          }
+        }
+        result.push({key,receives,
+          ...(casterMin!==Infinity?{casterDepths:[casterMin,casterMax]}:{}),
+          ...(receiverMin!==Infinity?{receiverDepths:[receiverMin,receiverMax]}:{})});
+      }
+      if(current())return classifyStaticSpotApertureCoverage(expected,result,policy);
     },
     /** Build the clip matrix from the independently accepted projection plan. */
     clipFromWorld(plan: Readonly<{near:number;far:number;projectionHalfAngle:number;projectionAspect:number}>) {
