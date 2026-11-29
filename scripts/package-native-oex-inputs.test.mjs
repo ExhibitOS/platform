@@ -65,6 +65,41 @@ test('qualified room indirect admits only the exact draft.40 lockfile and archiv
  await writeFile(join(f.source,current),archive);
  await assert.rejects(copyFreshOexValidationFiles(f.source,altered,f.tracked,false,true,true,true),/NATIVE_PACKAGE_SOURCE_INVALID/);
 });
+test('Catalog057 ordinary authoring copies only the reviewed draft.41 lock and archive',async t=>{
+ const f=await fixture();
+ t.after(()=>rm(f.temp,{recursive:true,force:true}));
+ const path='vendor/exhibitos-spec-0.1.0-draft.41.tgz',resolved=`file:${path}`;
+ const archive=await readFile(join(root,path));
+ const lockPath=join(f.source,'package-lock.json');
+ const artifact={
+  version:'0.1.0-draft.41',resolved,
+  integrity:'sha512-'+createHash('sha512').update(archive).digest('base64'),
+ };
+ const lock=(dependency=resolved,installed=artifact)=>writeFile(lockPath,JSON.stringify({packages:{
+  '':{dependencies:{'@exhibitos/spec':dependency}},'node_modules/@exhibitos/spec':installed,
+ }}));
+ const copy=(fresh=false,required=true,current=true,indirect=false)=>copyFreshOexValidationFiles(
+  f.source,f.output,f.tracked,fresh,required,current,indirect,true,
+ );
+ await assert.rejects(packageNativeRuntime(f.output,{catalog057OrdinaryAuthoring:true}),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(),/NATIVE_PACKAGE_SOURCE_INVALID/);
+ await lock(resolved,{...artifact,integrity:'different'});
+ await assert.rejects(copy(),/NATIVE_PACKAGE_SOURCE_INVALID/);
+ await lock();
+ await writeFile(join(f.source,path),archive);
+ await assert.rejects(copy(true),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false,false),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false,true,true,true),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copyFreshOexValidationFiles(f.source,f.output,f.tracked,false,true,true),/NATIVE_PACKAGE_SOURCE_INVALID/);
+ await copy();
+ assert.deepEqual(await readFile(join(f.output,path)),archive);
+ await assert.rejects(readFile(join(f.output,migration)),{code:'ENOENT'});
+ const changed=Buffer.from(archive);
+ changed[0]^=1;
+ await writeFile(join(f.source,path),changed);
+ await assert.rejects(copy(),/NATIVE_PACKAGE_SOURCE_INVALID/);
+});
+
 test('includes locked spec in both modes and test migration only when explicitly requested',async()=>{
  const f=await fixture();try{
   await copyFreshOexValidationFiles(f.source,f.output,f.tracked,false);assert.deepEqual(await readFile(join(f.output,spec)),await readFile(join(f.source,spec)));await assert.rejects(readFile(join(f.output,migration)),{code:'ENOENT'});

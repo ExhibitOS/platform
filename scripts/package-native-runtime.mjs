@@ -65,6 +65,10 @@ const CURRENT_OEX_SPEC_PATH='vendor/exhibitos-spec-0.1.0-draft.38.tgz';
 const CURRENT_OEX_SPEC_HASH='df898ceec6053a9a6e12f512a86f85acc8d7bb15230cbf5510082263d0c49ddd';
 const ROOM_INDIRECT_OEX_SPEC_PATH='vendor/exhibitos-spec-0.1.0-draft.40.tgz';
 const ROOM_INDIRECT_OEX_SPEC_HASH='57792a5c91904ee325589ccda8bebcc91ab146bf46ea48c049dda657821f043c';
+const CATALOG057_AUTHORING_SPEC_VERSION='0.1.0-draft.41';
+const CATALOG057_AUTHORING_SPEC_PATH='vendor/exhibitos-spec-0.1.0-draft.41.tgz';
+const CATALOG057_AUTHORING_SPEC_HASH='e76c9ad5ed2ea569df8d6ccb3c3ee32aa7c57537762afed3acc2a6eeb6dd5e76';
+const CATALOG057_AUTHORING_SPEC_INTEGRITY='sha512-8RSYqAmQZIXnUMtDYuAlCDKijnL1qFhqkOt1B+RuwdeC2UgSYFa3qaq4FEfG6iNrjD9ULn6bsGtBENVRe/1cFA==';
 const OEX_MIGRATION_PATH='database/fresh-oex-test/026_oex_bounded.sql';
 const OEX_MIGRATION_HASH='103b49144e2a13a6ead4c97826410ae79f7a4b0cf3da9b86222b5b2eb6b27c7f';
 const NORMAL_OEX_MIGRATION_PATH='database/native-oex-normal/026_oex_file_profile.sql';
@@ -164,7 +168,18 @@ function assertRoomIndirectOexSpec(spec, freshOexValidation, currentFurnishings)
     fail('NATIVE_PACKAGE_SOURCE_INVALID');
 }
 
-export async function copyFreshOexValidationFiles(sourceRoot, platformRoot, tracked, freshOexValidation, requireOexSpec = freshOexValidation, currentFurnishings = false, qualifiedRoomIndirect = false) {
+export async function copyFreshOexValidationFiles(sourceRoot, platformRoot, tracked, freshOexValidation, requireOexSpec = freshOexValidation, currentFurnishings = false, qualifiedRoomIndirect = false, catalog057OrdinaryAuthoring = false) {
+  if (catalog057OrdinaryAuthoring) {
+    if (freshOexValidation || !requireOexSpec || qualifiedRoomIndirect) fail('NATIVE_PACKAGE_INPUT_INVALID');
+    const lock = JSON.parse(await readFile(join(sourceRoot, 'package-lock.json'), 'utf8'));
+    const expected = `file:${CATALOG057_AUTHORING_SPEC_PATH}`;
+    const installed = lock?.packages?.['node_modules/@exhibitos/spec'];
+    if (lock?.packages?.['']?.dependencies?.['@exhibitos/spec'] !== expected ||
+        installed?.version !== CATALOG057_AUTHORING_SPEC_VERSION ||
+        installed.resolved !== expected || installed.integrity !== CATALOG057_AUTHORING_SPEC_INTEGRITY)
+      fail('NATIVE_PACKAGE_SOURCE_INVALID');
+    return copyCheckedValidationFile(sourceRoot,platformRoot,tracked,CATALOG057_AUTHORING_SPEC_PATH,CATALOG057_AUTHORING_SPEC_HASH);
+  }
   const spec=await lockedOexSpec(sourceRoot);
   if (qualifiedRoomIndirect) {
     assertRoomIndirectOexSpec(spec, freshOexValidation, currentFurnishings);
@@ -723,7 +738,13 @@ export function assertHayesPreopenTerminalPackageSelection({hayesPreopenTerminal
     fail('NATIVE_PACKAGE_INPUT_INVALID');
 }
 
-export async function packageNativeRuntime(destination, {defaultCatalogueBaseline, nodeBinary, nodeLicense, npmCLI, postgresRoot, postgresSourceReceipt, postgresProfile = 'validation-full', freshOexValidation = false, normalOexSelected = false, privateStaticEditor = false, workspaceMaterialSelected = false, workspaceImportSelected = false, workspaceWallImportSelected = false, workspaceFurnishingSelected = false, workspaceFurnishingWriterSelected = false, workspaceFurnishingPublicationSelected = false, workspaceFurnishingSelectedImport = false, workspaceMaterialPublicationSelected = false, workspaceMaterialSelectedImport = false, workspaceMaterialMultimapSelected = false, workspaceMaterialMultimapSelectedImport = false, workspaceFurnishingStoolSelected = false, workspaceFurnishingRoomVisualSelected = false, workspaceFurnishingArtworkFrameSelected = false, workspaceFurnishingArtworkFrameModelsSelected = false, workspaceArtworkFramePreparationSelected = false, workspacePortalFinishSelected = false, hayesOriginalSelected = false, hayesDispositionSelected = false, hayesReleaseSelected = false, hayesPreopenTerminalSelected = false, benchAfterTerminalSelected = false, modelPreparationSelected = false, modelAdoptionSelected = false, modelAdoptionCarriedTargetSelected = false, catalog045PreReadyPreservation = false, catalog045PreReadyHayesPreservation = false, freshImageSelected = false, largeModelSelected = false, largeModelRecoverySelected = false, infoStandPreparationSelected = false, workspaceFurnishingThumbnailsSelected = false, currentImageThumbnailSelected = false, gpuModelPreparationSelected = false, gpuModelEncoderRoot, hayesReleaseProbeSelected = false, hayesDispositionProbeSelected = false, hayesSessionProbeSelected = false, defaultFurnishingsRoot, qualifiedStudioContractManifest, qualifiedRoomIndirectViewerReceipt, privateWheatQualification}) {
+export async function packageNativeRuntime(destination, {catalog057OrdinaryAuthoring = false, defaultCatalogueBaseline, nodeBinary, nodeLicense, npmCLI, postgresRoot, postgresSourceReceipt, postgresProfile = 'validation-full', freshOexValidation = false, normalOexSelected = false, privateStaticEditor = false, workspaceMaterialSelected = false, workspaceImportSelected = false, workspaceWallImportSelected = false, workspaceFurnishingSelected = false, workspaceFurnishingWriterSelected = false, workspaceFurnishingPublicationSelected = false, workspaceFurnishingSelectedImport = false, workspaceMaterialPublicationSelected = false, workspaceMaterialSelectedImport = false, workspaceMaterialMultimapSelected = false, workspaceMaterialMultimapSelectedImport = false, workspaceFurnishingStoolSelected = false, workspaceFurnishingRoomVisualSelected = false, workspaceFurnishingArtworkFrameSelected = false, workspaceFurnishingArtworkFrameModelsSelected = false, workspaceArtworkFramePreparationSelected = false, workspacePortalFinishSelected = false, hayesOriginalSelected = false, hayesDispositionSelected = false, hayesReleaseSelected = false, hayesPreopenTerminalSelected = false, benchAfterTerminalSelected = false, modelPreparationSelected = false, modelAdoptionSelected = false, modelAdoptionCarriedTargetSelected = false, catalog045PreReadyPreservation = false, catalog045PreReadyHayesPreservation = false, freshImageSelected = false, largeModelSelected = false, largeModelRecoverySelected = false, infoStandPreparationSelected = false, workspaceFurnishingThumbnailsSelected = false, currentImageThumbnailSelected = false, gpuModelPreparationSelected = false, gpuModelEncoderRoot, hayesReleaseProbeSelected = false, hayesDispositionProbeSelected = false, hayesSessionProbeSelected = false, defaultFurnishingsRoot, qualifiedStudioContractManifest, qualifiedRoomIndirectViewerReceipt, privateWheatQualification}) {
+  if (typeof catalog057OrdinaryAuthoring !== 'boolean' ||
+      catalog057OrdinaryAuthoring &&
+      (!defaultCatalogueBaseline || normalOexSelected !== true || freshOexValidation ||
+       qualifiedRoomIndirectViewerReceipt !== undefined ||
+       workspaceFurnishingSelectedImport || workspaceMaterialSelectedImport || workspaceMaterialMultimapSelectedImport))
+    fail('NATIVE_PACKAGE_INPUT_INVALID');
   if (defaultCatalogueBaseline !== undefined &&
       (!defaultCatalogueBaseline || Object.keys(defaultCatalogueBaseline).length !== 2 ||
        typeof defaultCatalogueBaseline.path !== 'string' || !isAbsolute(defaultCatalogueBaseline.path) ||
@@ -838,7 +859,7 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
     workspacePortalFinishSelected && currentImageThumbnailSelected && !hayesPreopenTerminalSelected;
   const excluded = nativePackageExcludedFiles(freshOexValidation,normalOexSelected,hayesPreopenTerminalSelected,ordinaryInstalledFurnishingsSelected);
   for (const name of ['database','contracts','vendor']) tracked.set(name,await copyTrackedTree(name,platform,excluded));
-  await copyFreshOexValidationFiles(source,platform,tracked,freshOexValidation,freshOexValidation||normalOexSelected,currentFurnishings,Boolean(indirectInputs));
+  await copyFreshOexValidationFiles(source,platform,tracked,freshOexValidation,freshOexValidation||normalOexSelected,currentFurnishings,Boolean(indirectInputs),catalog057OrdinaryAuthoring);
   await copyNormalOexSelectedFile(source,platform,tracked,normalOexSelected,workspaceMaterialSelected,workspaceImportSelected,workspaceWallImportSelected,workspaceFurnishingSelected,workspaceFurnishingWriterSelected,workspaceFurnishingPublicationSelected,workspaceMaterialPublicationSelected,workspaceMaterialMultimapSelected,workspaceArtworkFramePreparationSelected,hayesOriginalSelected,hayesDispositionSelected,hayesReleaseSelected);
   await copyNativeFurnishings(furnishingsRelease?.root??source, platform, furnishingsRelease);
   if(defaultCatalogueBaseline)await copyDefaultCatalogueBaseline(source, platform, tracked, defaultCatalogueBaseline);
