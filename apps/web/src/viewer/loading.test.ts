@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import * as Three from "three";
-import { AssetScheduler, AssetReleaseUnconfirmedError, MemoryAssetCache, DEVICE_BUDGETS, selectAssetVariant, selectedImageDetail, fetchVerifiedAsset, checkImageDecode, detailScreenBounds, detailDemand, DetailTransition, ArtworkAttention, artworkDemandContext, nearbyPreparation, displayedDetailReclamation, settleAssetGeneration, minimumDetailPending, minimumRoomInterest, minimumFootprintVisible, imageFullDecodeCeiling, AssetPeakBudget, retainEncodedBuffer, assetDecodeReserve, textureResidentBytes } from "./loading";
+import { AssetScheduler, AssetReleaseUnconfirmedError, MemoryAssetCache, DEVICE_BUDGETS, selectAssetVariant, selectedImageDetail, fetchVerifiedAsset, isVerifiedPublicationShadowAsset, checkImageDecode, detailScreenBounds, detailDemand, DetailTransition, ArtworkAttention, artworkDemandContext, nearbyPreparation, displayedDetailReclamation, settleAssetGeneration, minimumDetailPending, minimumRoomInterest, minimumFootprintVisible, imageFullDecodeCeiling, AssetPeakBudget, retainEncodedBuffer, assetDecodeReserve, textureResidentBytes } from "./loading";
 import {createFlatDetailRetry} from "./borrowed-detail-preview";
 import { newPlacement,syntheticArtwork } from "../placement/model";
 import { newDraft } from "../drafts/example";
@@ -487,7 +487,14 @@ describe('verified artwork wait attribution',()=>{
   const input={publicationId,revisionSha256,asset:{assetId:inventory.id,mime:inventory.mime,url:`/api/v1/publications/${publicationId}/assets/${inventory.id}`},inventory,signal:new AbortController().signal,
    stage:(phase:string)=>events.push(phase),check:async()=>{events.push('authority');},
    fetcher:(async()=>{events.push('fetch');return new Response(payload,{headers:{'content-type':inventory.mime,'x-exhibitos-publication-revision':revisionSha256}});}) as typeof fetch};
-  expect(new Uint8Array(await fetchVerifiedAsset(input))).toEqual(payload);
+  const verified=await fetchVerifiedAsset(input);
+  expect(new Uint8Array(verified)).toEqual(payload);
+  const identity={publicationId,revisionSha256,assetId:inventory.id,sha256:inventory.sha256,bytes:inventory.bytes};
+  expect(await isVerifiedPublicationShadowAsset(verified,identity,'image/png')).toBe(true);
+  expect(await isVerifiedPublicationShadowAsset(verified,identity,'model/gltf-binary')).toBe(false);
+  expect(await isVerifiedPublicationShadowAsset(verified.slice(0),identity,'image/png')).toBe(false);
+  new Uint8Array(verified)[0]=0;
+  expect(await isVerifiedPublicationShadowAsset(verified,identity,'image/png')).toBe(false);
   expect(events).toEqual(['availability-precheck','authority','asset-response-wait','fetch','asset-body','asset-integrity','availability-recheck','authority']);
   events.length=0;inventory.sha256='0'.repeat(64);
   await expect(fetchVerifiedAsset(input)).rejects.toThrow('ASSET_INTEGRITY');

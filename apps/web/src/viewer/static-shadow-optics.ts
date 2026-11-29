@@ -22,7 +22,7 @@ export interface ObservedShadowLink {
 }
 export type ObservedShadowOptics = Readonly<{lights: readonly ObservedShadowLight[]; links: readonly ObservedShadowLink[]}>;
 
-function observeLight(three: typeof Three, row: ObservedShadowLight, parent: Three.Object3D) {
+function observeLight(three: typeof Three, row: ObservedShadowLight, parent: Three.Object3D, shadowObligation: boolean) {
   const {light} = row;
   const target = light instanceof three.SpotLight || light instanceof three.DirectionalLight ? light.target : undefined;
   const targetParent = target?.parent;
@@ -36,7 +36,7 @@ function observeLight(three: typeof Three, row: ObservedShadowLight, parent: Thr
     if (light.parent !== parent || !parent.visible || target?.parent !== targetParent ||
       (target && 'target' in light && light.target !== target) ||
       !Number.isFinite(light.intensity) || light.intensity < 0 ||
-      (light.visible && light.intensity > 0) !== row.participates ||
+      (shadowObligation && light.visible && light.intensity > 0) !== row.participates ||
       optics().some((value, index) => value !== opticalValues[index])) return;
     light.updateWorldMatrix(true, false);
     target?.updateWorldMatrix(true, false);
@@ -146,14 +146,16 @@ export function registerShadowOptics(
         const id = authored.id.toLowerCase(), support = actual.get(id), light = authoredLights.get(authored.id)?.light;
         const room = rooms.get(authored.roomId.toLowerCase());
         if (!support || !light || !room || catalogueFixtures.has(id) && support.catalogue !== 'ready') return;
-        const read = observeLight(three,{key:`light/${id}`,light,kind:kind(light),participates:participates(light),support:support.support},room);
+        const shadowObligation = authored.castsShadow === true;
+        const read = observeLight(three,{key:`light/${id}`,light,kind:kind(light),
+          participates:shadowObligation&&participates(light),support:support.support},room,shadowObligation);
         if (!read) return;
         reads.push(currentSupport => {
           const next = currentSupport.get(id);
           if (room.parent === model && next?.support === support.support && next?.catalogue === support.catalogue) return read();
         });
       }
-      const generated = observeLight(three,{key:'light/generated-sun',light:sun,kind:'directional',participates:participates(sun),support:'generated-sun'},scene);
+      const generated = observeLight(three,{key:'light/generated-sun',light:sun,kind:'directional',participates:participates(sun),support:'generated-sun'},scene,true);
       if (generated) lightReads = [...reads, generated];
     },
     read(): ObservedShadowOptics | undefined {
