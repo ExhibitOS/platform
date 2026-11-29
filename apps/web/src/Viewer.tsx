@@ -19,6 +19,7 @@ import { ScriptControls } from "./viewer/ScriptControls";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GuideRequest } from "./GuidedRoutes";
 import { GeometryPreview } from "./GeometryPreview";
+import {ordinaryStaticShadowPlaybackFor} from './viewer/static-shadow-private-playback';
 import type { SurfaceAppearance, DetailEntryActions } from "./GeometryPreview";
 import type { PublicPublication } from "./publication-client";
 import { ExhibitionAudio, type AudioApi, type AudioState } from "./viewer/audio";
@@ -330,6 +331,7 @@ export function Viewer({
         appearance={appearance}
         session={null}
         publicSource={source}
+        staticShadowPlayback={ordinaryStaticShadowPlaybackFor(publication)}
         viewerBudget={budget}
         suspendNavigation={suspendNavigation}
         onExitRequest={onExitRequest}

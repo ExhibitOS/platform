@@ -97,6 +97,7 @@ import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
 import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings';
 import {registerShadowOptics} from './viewer/static-shadow-optics';
 import {captureMountedStaticShadowDepth} from './viewer/static-shadow-mounted-depth';
+import {registerStaticShadowArtworkReport} from './viewer/static-shadow-mounted-draws';
 import {observeLiveShadowFrame} from './viewer/static-shadow-frame-observation';
 import {privateStaticShadowCompanions} from './viewer/private-static-shadow-companions';
 import {attachOrdinaryStaticShadowPlayback,type OrdinaryStaticShadowPlaybackPlan} from './viewer/static-shadow-private-playback';
@@ -1172,6 +1173,18 @@ export function GeometryPreview({
         return playbackRetirement;
       };
       let firstPresentedCamera:readonly number[]|undefined;
+      let drawnForPresentation:{camera:readonly number[];telemetry:string}|undefined;
+      let playbackPresentation:MutationObserver|undefined;
+      const recordFirstPresented=()=>{
+        const canvas=renderer.domElement,stage=canvas.closest('.publication-live-stage');
+        if(firstPresentedCamera||!drawnForPresentation||!canvas.isConnected||
+          canvas.style.visibility==='hidden'||canvas.style.opacity==='0'||canvas.ownerDocument.hidden||
+          canvas.closest('[hidden],[inert]')||stage&&stage.getAttribute('data-stage-ready')!=='true')return;
+        firstPresentedCamera=drawnForPresentation.camera;
+        canvas.dataset.firstPresentedShadowFrame=drawnForPresentation.telemetry;
+        drawnForPresentation=undefined;
+        playbackPresentation?.disconnect();
+      };
       const originalOpacity=renderer.domElement.style.opacity;
       if(firstPlaybackFrameHeld)renderer.domElement.style.opacity='0';
       const render = (restore=false) => {
@@ -1229,15 +1242,15 @@ export function GeometryPreview({
             firstPlaybackFrameHeld=false;
             if(canvas.style.opacity==='0')canvas.style.opacity=originalOpacity;
           }
-          if(playbackPlan&&shadowTelemetry&&!firstPlaybackFrameHeld&&entranceCanPresent&&canvas.isConnected&&
-            canvas.style.visibility!=='hidden'&&canvas.style.opacity!=='0'&&!canvas.ownerDocument.hidden&&
-            !canvas.closest('[hidden],[inert]')&&!renderer.getContext().isContextLost()){
-            const observed={mode:baked?'baked':'live',...shadowTelemetry};
+          if(playbackPlan&&shadowTelemetry&&!firstPlaybackFrameHeld&&entranceCanPresent&&
+            !renderer.getContext().isContextLost()){
+            const telemetry=JSON.stringify({mode:baked?'baked':'live',...shadowTelemetry});
             if(!firstPresentedCamera){
-              firstPresentedCamera=[...camera.matrixWorld.elements];
-              canvas.dataset.firstPresentedShadowFrame=JSON.stringify(observed);
-            }else if(firstPresentedCamera.some((value,i)=>value!==camera.matrixWorld.elements[i])){
-              canvas.dataset.shadowFrameAfterCameraMotion??=JSON.stringify(observed);
+              drawnForPresentation={camera:[...camera.matrixWorld.elements],telemetry};
+              recordFirstPresented();
+            }else if(firstPresentedCamera.some((value,i)=>value!==camera.matrixWorld.elements[i])&&!canvas.ownerDocument.hidden&&
+              canvas.style.visibility!=='hidden'&&!canvas.closest('[hidden],[inert]')){
+              canvas.dataset.shadowFrameAfterCameraMotion??=telemetry;
             }
           }
           const poseFrame=nativeCameraPoseFrame.current,bridge=editingRef.current;
@@ -1500,6 +1513,11 @@ export function GeometryPreview({
       };
       renderer.domElement.addEventListener("webglcontextlost", lost);
       host.current.replaceChildren(renderer.domElement);
+      const presentationStage=playbackPlan&&renderer.domElement.closest('.publication-live-stage');
+      if(presentationStage&&diagnosticsEnabled()){
+        playbackPresentation=new MutationObserver(recordFirstPresented);
+        playbackPresentation.observe(presentationStage,{attributes:true,attributeFilter:['data-stage-ready','hidden','inert']});
+      }
       const qualityView=publicQualityView.current;
       const restoreQuality=immersive&&qualityView?.scope===qualityScope&&qualityView.document===document&&qualityView.budget!==viewerBudget?qualityView:undefined;
 
@@ -1589,6 +1607,7 @@ export function GeometryPreview({
       if(editingRef.current)editingSync.current();
       release = () => {
         clearTimeout(playbackDeadline);
+        playbackPresentation?.disconnect();
         playbackSignal?.removeEventListener('abort',revokePlayback);
         const retiringPlayback=playbackWork?playbackWork.then(retirePlayback):retirePlayback();
         poseRefresh?.dispose();if(nativePoseRefresh.current===poseRefresh)nativePoseRefresh.current=null;
@@ -3103,6 +3122,7 @@ export function GeometryPreview({
                         if(inspectionPose)inspectionDrawn.add(p.id);
                       }
                     };
+                    if(playbackPlan&&!livePoseEnabled)registerStaticShadowArtworkReport(three,node,afterRender);
                   });
                   group.add(clone);
                   const placementAsset=bakedPlacementAssets?.get(object);
@@ -4258,6 +4278,12 @@ export function GeometryPreview({
           playbackWork=(async()=>{
             try{
               await Promise.all([materialWork,shadowOpticsSettled]);
+              // Ordinary display continues preparing its own approved artwork.
+              // Wait for those exact roots without demanding replacement assets.
+              while(current()&&!mountedShadowRealization.read()){
+                if(mountedShadowRealization.readStatuses()?.some(row=>row.status==='failed'))return;
+                await new Promise<void>(resolve=>setTimeout(resolve,50));
+              }
               if(!current())return;
               const maxOwnedBytes=Math.min(assetBudgetBytes,transitionBudgetBytes);
               const bound=await attachOrdinaryStaticShadowPlayback({

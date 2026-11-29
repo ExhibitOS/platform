@@ -51,6 +51,7 @@ async function fixture(){
   realization.observeOptics(()=>({lights:[{key:'spot',light,kind:'spot',participates:true,support:'generated-sun'}],links:[]}));
   const mounted=vi.fn(async()=>({lights:[{sourceId:'spot',kind:'spot' as const,light}],
     receivers:[{key:edge.receiver,mesh,material:mesh.material,group:null,current:()=>true}],
+    current:()=>true,close:vi.fn(),
   }));
   const plan:OrdinaryStaticShadowPlaybackPlan={publication,roles,inventory,sampling,
     receiverNormals:quality.map(quality=>({quality,key:edge.receiver,normalSha256:pin('9')})),signal,mounted};
@@ -64,7 +65,7 @@ async function fixture(){
 
 it('binds the independent policy and covered normal before loaning exact resources',async()=>{
   const x=await fixture();
-  const attached={beforeFrame:vi.fn(),dispose:vi.fn()};
+  const attached={beforeFrame:vi.fn(()=>true),dispose:vi.fn(async()=>{})};
   install.mockImplementation(async(...args:unknown[])=>{
     expect(args[5]).toMatchObject({quality:'compact',receivers:[{normalSha256:'9'.repeat(64)}],
       variants:expect.arrayContaining([expect.objectContaining({quality:'compact',
@@ -72,7 +73,9 @@ it('binds the independent policy and covered normal before loaning exact resourc
     expect(x.raw[0]).toBe(77);
     return attached;
   });
-  expect(await x.attach()).toBe(attached);
+  const frame=await x.attach();
+  expect(frame?.beforeFrame()).toBe(true);
+  await frame?.dispose();
   expect(x.readResource).toHaveBeenCalledOnce();
   expect(x.raw.every(value=>value===0)).toBe(true);
   expect(x.loan()).toBe(0);

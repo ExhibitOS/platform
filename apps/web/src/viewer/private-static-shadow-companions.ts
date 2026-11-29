@@ -107,7 +107,7 @@ export async function openPrivateStaticShadowCompanions(
     }
     if(used.size!==resources.size||!current())return;
     return {status:'complete' as const,descriptorSha256:descriptor.sha256,
-      candidate,resources:members.map(({sha256,bytes})=>({sha256,bytes})),current,
+      source:Object.freeze({...source}),manifestSha256,candidate,resources:members.map(({sha256,bytes})=>({sha256,bytes})),current,
       async readResource(digest:string){
         const row=resources.get(digest);
         if(!row)throw Error('STATIC_SHADOW_RESOURCE');

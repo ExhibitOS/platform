@@ -6,6 +6,7 @@ import {hasDiffuseFloorReferenceEnvironmentHook} from './render-quality';
 import {completeDetailCommands} from './detail-command-completion';
 import {AssetReleaseUnconfirmedError} from './loading';
 import {ownStaticShadowReceiverFrames} from './static-shadow-receiver-frame';
+import {staticShadowArtworkReportIsStandard} from './static-shadow-mounted-draws';
 import {bindStaticShadowReceiverNormals} from './static-shadow-receiver-normals';
 
 type Quality = 'detailed'|'compact';
@@ -22,6 +23,11 @@ type Owner = Readonly<{current:()=>boolean;reserve:(bytes:number)=>(()=>void)|un
 const hex = (bytes:Uint8Array) => [...bytes].map(value=>value.toString(16).padStart(2,'0')).join('');
 const sha = /^[a-f0-9]{64}$/;
 let nextReceiverKey = 0;
+const receiverHooks=new WeakMap<Three.Material,{compile:Three.Material['onBeforeCompile'];key:Three.Material['customProgramCacheKey']}>();
+export function ownsStaticShadowReceiverShader(material:Three.Material){
+  const held=receiverHooks.get(material);
+  return held!==undefined&&held.compile===material.onBeforeCompile&&held.key===material.customProgramCacheKey;
+}
 
 function exactVariant(variant:Variant, receivers:Set<string>, lights:Set<string>, maxTextureSize:number) {
   const sources=new Set<string>(), edges=new Map<string,Set<string>>();
@@ -56,7 +62,7 @@ function exactVariant(variant:Variant, receivers:Set<string>, lights:Set<string>
 export async function installOwnedStaticShadowReceivers(three:typeof Three,renderer:Three.WebGLRenderer,
   scene:Three.Scene,camera:Three.Camera,owner:Owner,input:Readonly<{
     quality:Quality;variants:readonly Variant[];lights:readonly Light[];receivers:readonly Receiver[];
-    maxOwnedBytes:number;
+    maxOwnedBytes:number;sceneCurrent?:()=>boolean;
   }>) {
   const gl=renderer.getContext(), receivers=input.receivers.map(row=>({...row})), mountedLights=input.lights.map(row=>({...row}));
   const keys=new Set(receivers.map(row=>row.key)), lights=new Set(mountedLights.map(row=>row.sourceId));
@@ -88,7 +94,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   type NormalReceipt=NonNullable<Awaited<ReturnType<typeof bindStaticShadowReceiverNormals>>>;
   const normals=new Map<Three.Mesh,NormalReceipt>();
   const bindingsCurrent=()=>{
-    if(!owner.current()||gl.isContextLost()||renderer.xr.isPresenting||renderer.localClippingEnabled||renderer.clippingPlanes.length||
+    if(!owner.current()||input.sceneCurrent?.()===false||gl.isContextLost()||renderer.xr.isPresenting||renderer.localClippingEnabled||renderer.clippingPlanes.length||
       renderer.capabilities.logarithmicDepthBuffer||renderer.capabilities.reversedDepthBuffer||
       camera.coordinateSystem!==three.WebGLCoordinateSystem||camera.reversedDepth)return false;
     const fresh=resolveDirectLightSlots(three,scene,camera,mountedLights);
@@ -98,7 +104,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
       const {mesh,material,group}=row;
       const normal=normals.get(mesh);
       if (!normal?.current()||normal.sha256!==row.normalSha256||!row.current()||mesh.constructor!==three.Mesh||!mesh.layers.test(camera.layers)||
-        mesh.onBeforeRender!==three.Object3D.prototype.onBeforeRender||mesh.onAfterRender!==three.Object3D.prototype.onAfterRender||
+        mesh.onBeforeRender!==three.Object3D.prototype.onBeforeRender||!staticShadowArtworkReportIsStandard(three,mesh)||
         'isInstancedBufferGeometry' in mesh.geometry&&mesh.geometry.isInstancedBufferGeometry||
         material.constructor!==three.MeshStandardMaterial||!material.visible||material.transparent||material.opacity!==1||
         material.alphaTest!==0||material.alphaHash||material.alphaToCoverage||material.alphaMap||material.wireframe||
@@ -260,9 +266,11 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
         const held=material.onBeforeCompile===hook||material.customProgramCacheKey===cache;
         if(material.onBeforeCompile===hook)material.onBeforeCompile=before;
         if(material.customProgramCacheKey===cache)material.customProgramCacheKey=oldKey;
+        if(receiverHooks.get(material)?.compile===hook)receiverHooks.delete(material);
         if(held)material.needsUpdate=true;
       });
       material.onBeforeCompile=hook;material.customProgramCacheKey=cache;material.needsUpdate=true;
+      receiverHooks.set(material,{compile:hook,key:cache});
       readiness.push(()=>{
         if(!applied||material.onBeforeCompile!==hook||material.customProgramCacheKey!==cache)return false;
         const state=renderer.properties.get(material) as {

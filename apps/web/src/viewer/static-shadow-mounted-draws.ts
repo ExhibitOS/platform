@@ -18,16 +18,36 @@ export type ObservedRole =
   | Readonly<{key: string; outcome: 'observed'; provenanceSha256: string; draws: readonly ObservedDraw[]}>
   | Readonly<{key: string; outcome: 'unresolved'; reason: 'source' | 'geometry' | 'material' | 'budget'}>;
 
-function shadowMaterial(three: typeof Three, value: Three.Material): ObservedDraw['material'] | undefined {
+export type MountedStaticShadowDraw = Readonly<{
+  draw:ObservedDraw;mesh:Three.Mesh;group:number|null;material:Three.Material;current:()=>boolean;
+}>;
+const ordinaryFrameReports=new WeakMap<Three.Mesh,Three.Mesh['onAfterRender']>();
+
+/** The ordinary entrance artwork report only records the completed draw. */
+export function registerStaticShadowArtworkReport(three:typeof Three,mesh:Three.Mesh,previous:Three.Mesh['onAfterRender']){
+  if(previous===three.Object3D.prototype.onAfterRender)ordinaryFrameReports.set(mesh,mesh.onAfterRender);
+}
+
+export function staticShadowArtworkReportIsStandard(three:typeof Three,mesh:Three.Mesh){
+  return mesh.onAfterRender===three.Object3D.prototype.onAfterRender||ordinaryFrameReports.get(mesh)===mesh.onAfterRender;
+}
+
+type DrawObserver = Readonly<{
+  draw(binding:MountedStaticShadowDraw):void;
+  ownsShader(material:Three.Material):boolean;
+  chargeBytes(bytes:number):boolean;
+}>;
+
+function shadowMaterial(three: typeof Three, value: Three.Material, ownsShader?:DrawObserver['ownsShader']): ObservedDraw['material'] | undefined {
   if (!(value instanceof three.MeshStandardMaterial) || value.constructor !== three.MeshStandardMaterial ||
     !value.visible || value.transparent || value.opacity !== 1 || value.alphaTest !== 0 ||
     value.alphaHash || value.alphaToCoverage || value.alphaMap || value.wireframe || value.displacementMap ||
     !value.depthTest || !value.depthWrite || !value.colorWrite || value.stencilWrite || value.polygonOffset ||
     value.blending !== three.NormalBlending || value.depthFunc !== three.LessEqualDepth ||
     value.clipShadows || value.clippingPlanes?.length ||
-    (value.onBeforeCompile !== three.Material.prototype.onBeforeCompile &&
+    (!ownsShader?.(value) && ((value.onBeforeCompile !== three.Material.prototype.onBeforeCompile &&
       !hasDiffuseFloorReferenceEnvironmentHook(value)) ||
-    value.customProgramCacheKey !== three.Material.prototype.customProgramCacheKey) return;
+      value.customProgramCacheKey !== three.Material.prototype.customProgramCacheKey))) return;
   const side = (input: Three.Side): Side | undefined => input === three.FrontSide ? 'front'
     : input === three.BackSide ? 'back' : input === three.DoubleSide ? 'double' : undefined;
   const renderSide = side(value.side);
@@ -52,13 +72,14 @@ export function observeMountedShadowDraws(
   renderer: Pick<Three.WebGLRenderer,'localClippingEnabled'|'clippingPlanes'>,
   sourceFor: (key: string) => Provenance | undefined,
   maxScalars: number,
+  observer?:DrawObserver,
 ): readonly ObservedRole[] | undefined {
   if (!Number.isSafeInteger(maxScalars) || maxScalars < 0) return;
   const roles = realization.read();
   if (!roles) return;
   let remaining = maxScalars;
   const charge = (count: number) => {
-    if (count > remaining) return false;
+    if (count > remaining || observer && !observer.chargeBytes(4*count)) return false;
     remaining -= count;
     return true;
   };
@@ -75,7 +96,7 @@ export function observeMountedShadowDraws(
       if (mesh.constructor !== three.Mesh || !mesh.visible || !mesh.parent || !geometry ||
         'isInstancedBufferGeometry' in geometry && geometry.isInstancedBufferGeometry ||
         Object.keys(geometry.morphAttributes).length || mesh.customDepthMaterial || mesh.customDistanceMaterial ||
-        mesh.onBeforeRender !== three.Object3D.prototype.onBeforeRender || mesh.onAfterRender !== three.Object3D.prototype.onAfterRender ||
+        mesh.onBeforeRender !== three.Object3D.prototype.onBeforeRender || !staticShadowArtworkReportIsStandard(three,mesh) ||
         mesh.onBeforeShadow !== three.Object3D.prototype.onBeforeShadow || mesh.onAfterShadow !== three.Object3D.prototype.onAfterShadow)
         return unresolved('geometry');
       const position = geometry.getAttribute('position'), index = geometry.getIndex();
@@ -115,7 +136,36 @@ export function observeMountedShadowDraws(
           if (!Number.isSafeInteger(value) || value < 0 || value >= position.count) return unresolved('geometry');
           indices[i] = value;
         }
-        draws.push({key:`${role.key}/${meshIndex}/${groupIndex}`,positions,indices,worldFromLocal,reverseWinding:determinant<0,material});
+        const draw={key:`${role.key}/${meshIndex}/${groupIndex}`,positions,indices,worldFromLocal,reverseWinding:determinant<0,material};
+        draws.push(draw);
+        if(observer&&input){
+          const host=mesh.parent,assigned=mesh.material,declared=Array.isArray(assigned);
+          const materialCount=materials.length,groupCount=groups.length;
+          const groupStamp={start:group.start,count:group.count,materialIndex:group.materialIndex};
+          observer.draw({draw,mesh,group:declared?groupIndex:null,material:input,current:()=>{
+            if(mesh.parent!==host||!mesh.visible||mesh.material!==assigned||mesh.geometry!==geometry||
+              geometry.drawRange.start!==start||geometry.drawRange.count!==count||
+              geometry.getAttribute('position')!==position||geometry.getIndex()!==index||
+              position.itemSize!==3||position.normalized||position.gpuType!==three.FloatType||
+              position.count*3!==positions.length||Object.keys(geometry.morphAttributes).length||
+              mesh.customDepthMaterial||mesh.customDistanceMaterial||
+              mesh.onBeforeRender!==three.Object3D.prototype.onBeforeRender||!staticShadowArtworkReportIsStandard(three,mesh)||
+              mesh.onBeforeShadow!==three.Object3D.prototype.onBeforeShadow||mesh.onAfterShadow!==three.Object3D.prototype.onAfterShadow)
+              return false;
+            if(declared){
+              const live=geometry.groups[groupIndex];
+              if(materials.length!==materialCount||geometry.groups.length!==groupCount||!live||
+                live.start!==groupStamp.start||live.count!==groupStamp.count||
+                live.materialIndex!==groupStamp.materialIndex||materials[live.materialIndex??-1]!==input)return false;
+            }
+            const liveMaterial=shadowMaterial(three,input,observer.ownsShader);
+            if(liveMaterial?.renderSide!==material.renderSide||liveMaterial.shadowSide!==material.shadowSide)return false;
+            mesh.updateWorldMatrix(true,false);
+            return worldFromLocal.every((value,i)=>value===mesh.matrixWorld.elements[i])&&
+              positions.every((value,i)=>value===position.array[i])&&
+              indices.every((value,i)=>value===(index?index.getX(first+i):first+i));
+          }});
+        }
       }
     }
     return draws.length
