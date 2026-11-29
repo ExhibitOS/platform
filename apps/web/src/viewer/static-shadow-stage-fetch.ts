@@ -4,7 +4,7 @@ const member=/^\/(?:static-publication-index\.json|data\/[a-f0-9]{64}\.(?:json|b
 
 /** The dedicated observer's nonpersistent store has only the per-job cookie.
  * This fetch capability never escapes the held capture's publication owner. */
-export function ownedStaticShadowStageFetch(signal:AbortSignal,current:()=>boolean):typeof fetch{
+export function ownedStaticShadowStageFetch(signal:AbortSignal,current:()=>boolean,failed?:()=>void):typeof fetch{
   const origin=globalThis.location?.origin;
   return async (path,init)=>{
     if(!origin||!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin)||
@@ -13,6 +13,13 @@ export function ownedStaticShadowStageFetch(signal:AbortSignal,current:()=>boole
       throw Error('STATIC_SHADOW_STAGE_MEMBER');
     const requestSignal=init?.signal?AbortSignal.any([signal,init.signal]):signal;
     requestSignal.throwIfAborted();
-    return fetch(path,{method:'GET',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',signal:requestSignal});
+    try{
+      const response=await fetch(path,{method:'GET',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',signal:requestSignal});
+      if(!response.ok&&current())failed?.();
+      return response;
+    }catch(error){
+      if(current())failed?.();
+      throw error;
+    }
   };
 }

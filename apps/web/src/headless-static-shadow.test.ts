@@ -38,3 +38,21 @@ it('declines caller callbacks and unqualified mounted roles before creating a re
   expect(mount).not.toHaveBeenCalled();
   expect(release).toHaveBeenCalledOnce();
 });
+
+
+it('does not turn an unverified stage manifest into a clean capture absence',async()=>{
+  const source={publicationId:'synthetic'};
+  const plan={baseManifestSha256:'a'.repeat(64),roles:[],artwork:[],depth:{
+    source,limits:{width:2,height:2},expected:[],spot:{angle:.2},
+    geometryPolicy:{beamHalfAngle:.2,projectionHalfAngle:.3,projectionAspect:1},
+    projection:{projectionHalfAngle:.3,projectionAspect:1},
+  }} as unknown as ShadowCapturePlan;
+  const release=vi.fn();
+  load.mockResolvedValue({exhibition:{}});
+  open.mockResolvedValue(undefined);
+  await expect(captureOwnedExportShadow(plan,{
+    signal:new AbortController().signal,current:()=>true,reserve:()=>release,read:vi.fn(),
+  })).rejects.toThrow('STATIC_SHADOW_CAPTURE_BASE_UNVERIFIED');
+  expect(mount).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+});
