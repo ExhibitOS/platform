@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
+import {orderDirectLights} from './direct-light-slots';
 import {LIGHT_DETAILS_LIMITS, type LightDetails} from '@exhibitos/studio-contract';
 
 type Profile = NonNullable<LightDetails['angularProfile']>;
@@ -34,11 +35,7 @@ export function createUpperAngularLighting(
         world.copy(normal).applyQuaternion(q);
         planes[slot]!.set(world.x, world.y, world.z, inverse);
       }
-      // Match the pinned Three r186 WebGLLights stable sort among the visible
-      // spot roster. Area sources preserve their relative traversal order.
-      const order = [...spots].sort((a, b) =>
-        (b.castShadow ? 2 : 0) - (a.castShadow ? 2 : 0) + (b.map ? 1 : 0) - (a.map ? 1 : 0));
-      return order.flatMap((spot, index) => {
+      return orderDirectLights(spots).flatMap((spot, index) => {
         const slot = slots.get(spot);
         if (slot === undefined) return [];
         return [`#if UNROLLED_LOOP_INDEX == ${index}

@@ -20,6 +20,48 @@ test('compact and insufficient reserve allocate no shadow and retain material me
     expect(h.reports[0]?.mode).toBe(mode);expect(h.light.shadow.map).toBeNull();expect(h.light.castShadow).toBe(false);expect(h.mesh.material).toBe(material);expect(h.renderer.shadowMap.enabled).toBe(false);h.pass.dispose();
   }
 });
+test.each([false,true])('suspension retires live work and preserves fallback budget (compact=%s)',compact=>{
+  const h=closedBoxSpot(compact);
+  const initialBefore=h.box.onBeforeShadow,initialAfter=h.box.onAfterShadow;
+  const initialFlags={castShadow:h.box.castShadow,receiveShadow:h.box.receiveShadow};
+  h.pass.flush(h.camera);
+  expect(h.renderer.shadowMap.enabled).toBe(true);
+  expect(h.box.onBeforeShadow).not.toBe(initialBefore);
+  const map=new three.WebGLRenderTarget(4,4),disposed=vi.fn();
+  map.addEventListener('dispose',disposed);
+  h.spot.shadow.map=map;
+  h.box.onBeforeShadow(...h.args);
+  expect(h.depthMaterial.side).toBe(three.FrontSide);
+
+  h.pass.setSuspended(true);
+  expect(h.renderer.shadowMap).toMatchObject({enabled:false,needsUpdate:false});
+  expect(h.spot.shadow.map).toBeNull();
+  expect(h.spot.castShadow).toBe(false);
+  expect(h.box.onBeforeShadow).toBe(initialBefore);
+  expect(h.box.onAfterShadow).toBe(initialAfter);
+  expect(h.box).toMatchObject(initialFlags);
+  expect(h.depthMaterial.side).toBe(three.BackSide);
+  expect(h.reports.at(-1)).toMatchObject({mode:'suspended',mapSize:0,depthDraws:0,depthTriangles:0});
+  const reports=h.reports.length;
+  h.pass.setSuspended(true);
+  h.pass.setAvailableBytes(0);
+  h.pass.invalidate();
+  h.pass.flush(h.camera);
+  expect(disposed).toHaveBeenCalledTimes(1);
+  expect(h.reports).toHaveLength(reports);
+  expect(h.renderer.shadowMap.enabled).toBe(false);
+  expect(h.spot.shadow.map).toBeNull();
+
+  h.pass.setSuspended(false);
+  h.pass.flush(h.camera);
+  expect(h.reports.at(-1)?.mode).toBe('budget');
+  h.pass.setAvailableBytes(SHADOW_RESERVE_BYTES);
+  h.pass.flush(h.camera);
+  expect(h.renderer.shadowMap.enabled).toBe(true);
+  expect(h.renderer.shadowMap.needsUpdate).toBe(true);
+  expect(h.reports.at(-1)).toMatchObject({mode:'bounded',mapSize:compact?256:512});
+  h.pass.dispose();
+});
 test('light fixture bodies do not consume or cast the existing bounded shadow pass',()=>{
   const h=setup(),fixture=new three.Mesh(new three.BoxGeometry(.1,.1,.2),new three.MeshStandardMaterial());fixture.userData.exhibitosLightFixture=true;h.room.add(fixture);h.pass.flush();expect(h.reports.at(-1)?.casters).toBe(1);expect(fixture.castShadow).toBe(false);expect(fixture.receiveShadow).toBe(false);h.pass.dispose();fixture.geometry.dispose();(fixture.material as three.Material).dispose();
 });

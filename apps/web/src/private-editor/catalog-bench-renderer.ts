@@ -149,9 +149,11 @@ export function installCatalogOtherVisuals(three:typeof Three,items:ReturnType<t
    if(binding.hostKind==='light')fixtureSettled?.(binding.hostId,'ready');
    changed();if(disposed||signal.aborted||unavailable())throw Error('CATALOG_INACTIVE');remaining-=visual.resident;triangles+=visual.triangles;loaded.push(visual);mounted.set(collisionId,visual.model);hidden.push(...previous);results.push({kind:binding.hostKind,id:binding.hostId,status:'ready'});
   }catch{collisions.delete(collisionId);for(const h of previous)h.object.visible=h.visible;visual?.dispose();if(binding.hostKind==='light'&&!disposed&&!signal.aborted&&!unavailable())fixtureSettled?.(binding.hostId,'model-failed');results.push({kind:binding.hostKind,id:binding.hostId,status:'fallback'});}
- }return results;};return {start,dispose,collisions,ready:(kind:string,id:string)=>{
-  const model=mounted.get(kind+':'+id.toLowerCase());if(disposed||!model?.parent)return false;
-  for(let node:Three.Object3D|null=model;node;node=node.parent)if(!node.visible)return false;
-  return true;
- }};
+ }return results;};
+ const mountedModel=(kind:string,id:string)=>{
+  const model=mounted.get(kind+':'+id.toLowerCase());if(disposed||!model?.parent)return;
+  for(let node:Three.Object3D|null=model;node;node=node.parent)if(!node.visible)return;
+  return model;
+ };
+ return {start,dispose,collisions,mountedModel,ready:(kind:string,id:string)=>!!mountedModel(kind,id)};
 }
