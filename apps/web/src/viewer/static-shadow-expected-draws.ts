@@ -2,6 +2,7 @@
 import type * as Three from 'three';
 import {freezeCanonical,type StaticShadowRole} from '@exhibitos/studio-contract';
 import {staticShadowGeometrySha256} from './static-shadow-canonical-draws';
+import {bindStaticShadowReceiverNormals} from './static-shadow-receiver-normals';
 import {observeMountedShadowDraws} from './static-shadow-mounted-draws';
 
 export type DetachedShadowRole = Readonly<{
@@ -38,17 +39,29 @@ export async function planDetachedStaticShadowDraws(
     remaining-=bytes;
     return true;
   };
-  for(const role of streams){
+  const receiverNormals: {key:string;normalSha256:string}[]=[];
+  for(const [roleIndex,role] of streams.entries()){
     if(!current()||role.outcome!=='observed')return;
+    const roots=roles[roleIndex]!.roots, normals=new Map<Three.Mesh,string>();
     const draws:Drawn['draws'][number][]=[];
     for(const draw of role.draws){
       const geometrySha256=await staticShadowGeometrySha256(draw,charge);
       if(!current()||!geometrySha256)return;
+      const meshIndex=Number(draw.key.slice(role.key.length+1).split('/',1)[0]), mesh=roots[meshIndex];
+      if(!mesh)return;
+      let normalSha256=normals.get(mesh);
+      if(!normalSha256){
+        const witness=await bindStaticShadowReceiverNormals(three,mesh,current,charge);
+        if(!witness)return;
+        normalSha256=witness.sha256;
+        normals.set(mesh,normalSha256);
+      }
+      receiverNormals.push({key:draw.key,normalSha256});
       draws.push({key:draw.key,geometrySha256,
         worldFromLocal:draw.worldFromLocal as Drawn['draws'][number]['worldFromLocal'],
         material:draw.material,casts:true,receives:true});
     }
     expected.push({key:role.key,outcome:'drawn',provenanceSha256:role.provenanceSha256,draws});
   }
-  if(current())return {roles:roles.map(({key,branch})=>({key,branch})),expected};
+  if(current())return {roles:roles.map(({key,branch})=>({key,branch})),expected,receiverNormals};
 }

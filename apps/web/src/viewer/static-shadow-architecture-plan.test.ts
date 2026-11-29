@@ -27,6 +27,8 @@ test('reconstructs exact opaque wall panels around the authored opening from the
   ]);
   expect(role?.draws[0]?.geometrySha256).toBe(role?.draws[2]?.geometrySha256);
   expect(role?.draws[1]?.geometrySha256).not.toBe(role?.draws[0]?.geometrySha256);
+  expect(result?.receiverNormals.map(row=>row.key)).toEqual(role?.draws.map(draw=>draw.key));
+  expect(result?.receiverNormals.every(row=>/^[a-f0-9]{64}$/.test(row.normalSha256))).toBe(true);
 });
 
 test('does not emit a partial expectation for styled, retired or over-budget architecture',async()=>{
