@@ -18,7 +18,7 @@ import {parseStaticJson} from './static-json.mjs';
 import {attachPrivateStaticRoomIndirect} from './private-static-room-indirect';
 interface FileEntry {path:string;bytes:number;sha256:string;mime:string;assetId?:string}
 const hash=async(bytes:Uint8Array)=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new Uint8Array(bytes)))].map(x=>x.toString(16).padStart(2,"0")).join("");
-async function read(path:string,limit:number,signal?:AbortSignal,cacheEligible=false,base="",progress?:(receivedBytes:number)=>void){
+async function read(path:string,limit:number,signal?:AbortSignal,cacheEligible=false,base="",progress?:(receivedBytes:number)=>void,stageFetch?:typeof fetch){
  if(!/^data\/[a-f0-9]{64}\.(json|bin)$/.test(path)&&path!=="static-publication-index.json")throw Error("STATIC_PATH");
  // Only exact content-addressed paths are read with the normal HTTP cache.
  // The mutable index always bypasses it; each response is still hashed below.
@@ -34,7 +34,7 @@ async function read(path:string,limit:number,signal?:AbortSignal,cacheEligible=f
  const transferSignal=AbortSignal.any([deadline,...(binary?[idle.signal]:[]),...(signal?[signal]:[])]);
  try {
   transferSignal.throwIfAborted();
-  const response=await fetch(base+"/"+path,{credentials:"omit",cache:cacheEligible?'default':'no-store',signal:transferSignal,redirect:"error"});
+  const response=await (stageFetch??fetch)(base+"/"+path,{credentials:"omit",cache:cacheEligible?'default':'no-store',signal:transferSignal,redirect:"error"});
   if(!response.ok||!response.body)throw Error("STATIC_RESPONSE");
   const reader=response.body.getReader(),chunks:Uint8Array[]=[];let length=0;
   try{for(;;){const {done,value}=await reader.read();transferSignal.throwIfAborted();if(done)break;length+=value.length;if(length>limit)throw Error("STATIC_SIZE");chunks.push(value);if(binary&&value.byteLength)resetIdle();progress?.(length);}}catch(e){await reader.cancel().catch(()=>{});throw e;}finally{reader.releaseLock();}
@@ -199,21 +199,21 @@ export function verifiedClosedBoxShadowSource(publication:PublicPublication|unde
     !light.targetPlacementId&&light.beamAngle===beamAngle&&light.intensity===intensity&&light.unit===unit&&lightPose()&&lightColor();
  };
 }
-async function verifiedIndex(expected:string|undefined,base="",signal?:AbortSignal,onVerifiedSize?:(bytes:number)=>void):Promise<StaticIndex>{
+async function verifiedIndex(expected:string|undefined,base="",signal?:AbortSignal,onVerifiedSize?:(bytes:number)=>void,stageFetch?:typeof fetch):Promise<StaticIndex>{
  if(!expected||! /^[a-f0-9]{64}$/.test(expected))throw Error("STATIC_INDEX");
- const bytes=signal&&!base?await readDetail("static-publication-index.json",1048576,signal):await read("static-publication-index.json",1048576,signal,false,base);
+ const bytes=signal&&!base&&!stageFetch?await readDetail("static-publication-index.json",1048576,signal):await read("static-publication-index.json",1048576,signal,false,base,undefined,stageFetch);
  if(await hash(bytes)!==expected)throw Error("STATIC_INDEX_HASH");
  const index=parseStaticJson(bytes) as StaticIndex;onVerifiedSize?.(bytes.length);return index;
 }
-async function loadVerifiedStaticPublication(previousIndex?: string,attachPrivateShadows=true):Promise<{publication:PublicPublication;index:StaticIndex}>{
+async function loadVerifiedStaticPublication(previousIndex?: string,stageFetch?:typeof fetch):Promise<{publication:PublicPublication;index:StaticIndex}>{
  const archive=previousIndex&&/^[a-f0-9]{64}$/.test(previousIndex)?`/private-copy-bases/${previousIndex}`:"";
  const ownedIndexMeta=previousIndex===undefined?document.querySelector<HTMLMetaElement>('meta[name="exhibitos-static-index"]'):undefined;
  const expectedIndex=previousIndex??ownedIndexMeta?.content;
  let indexBytes=0;
- const index=await verifiedIndex(expectedIndex,archive,undefined,bytes=>{indexBytes=bytes;});
+ const index=await verifiedIndex(expectedIndex,archive,undefined,bytes=>{indexBytes=bytes;},stageFetch);
  if(![1,2,3,4].includes(index.version)||!Array.isArray(index.assets)||index.assets.length>20000||index.version===1&&(index.resources!==undefined||index.furnishingNotices!==undefined)||index.version===2&&(!Array.isArray(index.resources)||index.resources.length>141||index.furnishingNotices!==undefined)||index.version===3&&(!Array.isArray(index.furnishingNotices)||!index.furnishingNotices.length||index.furnishingNotices.length>8||index.resources!==undefined&&(!Array.isArray(index.resources)||index.resources.length>141))||index.version===4&&(!Array.isArray(index.detailAssets)||index.detailAssets.length>16||index.resources!==undefined&&(!Array.isArray(index.resources)||index.resources.length>141)||index.furnishingNotices!==undefined&&(!Array.isArray(index.furnishingNotices)||!index.furnishingNotices.length||index.furnishingNotices.length>8)||Object.keys(index).some(k=>!['version','publication','assets','resources','furnishingNotices','detailAssets'].includes(k))))throw Error("STATIC_INDEX");
  if(!index.publication||! /^[a-f0-9]{64}$/.test(index.publication.sha256)||!Number.isSafeInteger(index.publication.bytes)||index.publication.bytes<1||index.publication.bytes>1048576||index.publication.mime!=='application/json')throw Error("STATIC_INDEX");
- const p=await read(index.publication.path,index.publication.bytes,undefined,!archive&&index.publication.path===`data/${index.publication.sha256}.json`,archive);if(p.length!==index.publication.bytes||await hash(p)!==index.publication.sha256)throw Error("STATIC_PUBLICATION_HASH");
+ const p=await read(index.publication.path,index.publication.bytes,undefined,!archive&&index.publication.path===`data/${index.publication.sha256}.json`,archive,undefined,stageFetch);if(p.length!==index.publication.bytes||await hash(p)!==index.publication.sha256)throw Error("STATIC_PUBLICATION_HASH");
  const value=parseStaticJson(p) as PublicPublication,draft=newDraft();draft.schemaVersion=value.exhibition.schemaVersion;draft.exhibitionId=value.exhibition.id;draft.candidate=value.exhibition;
  if(value.publication.status!=="published"||!validateDraft(draft).valid||!validateFurnishings(value.exhibition).valid||!validFootstepPublication(value)||await hash(new TextEncoder().encode(freezeCanonical(value.exhibition)))!==value.publication.revisionSha256)throw Error("STATIC_PUBLICATION");
  const publicationId=value.publication.id,revisionSha256=value.publication.revisionSha256;
@@ -252,16 +252,17 @@ async function loadVerifiedStaticPublication(previousIndex?: string,attachPrivat
  const detailPath=url.startsWith(`/api/v1/publications/${publicationId}/detail-assets/`),detail=detailPath?descriptors?.find(r=>r.url===url):undefined;
  const asset=detailPath?undefined:value.assets.find(a=>a.url===url),resource=detailPath?undefined:value.resources?.find(r=>r.url===url),notice=detailPath?undefined:value.furnishingNotices?.find(r=>r.url===url),entry=detailPath?(detail?detailEntries.find(e=>e.assetId===detail.assetId):undefined):asset?index.assets.find(e=>e.assetId===asset.assetId):resource?resources.find(e=>e.sha256===resource.sha256):notice?notices.find(e=>e.assetId===notice.assetId):undefined;if(!entry||init?.method&&init.method!=="GET")throw Error("STATIC_ASSET_URL");
  const workspaceAsset=!!asset&&(workspaceAssets.some(item=>item.id===asset.assetId)||materialAssets.some(item=>item.id===asset.assetId));
+ if(stageFetch&&detailPath)throw Error("STATIC_ASSET_URL");
  if(resource||notice||workspaceAsset||detail)await check();
  if(detail)checkDetailRights(detail.assetId);
- const data=await read(entry.path,entry.bytes,init?.signal??undefined,entry.path===`data/${entry.sha256}.bin`,"",progress);if(data.length!==entry.bytes||await hash(data)!==entry.sha256)throw Error("STATIC_ASSET_HASH");
+ const data=await read(entry.path,entry.bytes,init?.signal??undefined,entry.path===`data/${entry.sha256}.bin`,"",progress,stageFetch);if(data.length!==entry.bytes||await hash(data)!==entry.sha256)throw Error("STATIC_ASSET_HASH");
  if(resource||notice||workspaceAsset||detail)await check();
  if(detail)checkDetailRights(detail.assetId);
  return new Response(new Uint8Array(data),{headers:{"content-type":entry.mime,"content-length":String(data.length),"x-exhibitos-publication-revision":revisionSha256}});};
  const check=async()=>{if(!validateExhibition(value.exhibition,{publicationTime:new Date().toISOString()}).valid||!publicWorkspaceFurnishingRights(workspace)||!publicWorkspaceMaterialRights(material))throw Error("STATIC_DISPLAY_RIGHTS");};await check();
  const checkDetailRights=(id:string)=>{const rights=detailRights.get(id),from=rights?.validFrom===undefined?-Infinity:Date.parse(rights.validFrom);if(!rights||Number.isNaN(from)||rights.expiresAt!==undefined||!rights.permissions.display||!rights.permissions.export||!rights.permissions.download||Date.now()<from)throw Error('STATIC_DETAIL_RIGHTS');};
  const recheckDetail=async(candidateId:string,signal:AbortSignal)=>{signal.throwIfAborted();const bound=detailCandidates.get(candidateId);if(!bound)throw Error('STATIC_DETAIL');await verifiedIndex(expectedIndex,'',signal);signal.throwIfAborted();const canonical=freezeCanonical(value.exhibition);if(value.publication.id!==publicationId||value.publication.revisionSha256!==revisionSha256||value.publication.status!=='published'||await hash(new TextEncoder().encode(canonical))!==revisionSha256)throw Error('STATIC_PUBLICATION');await check();checkDetailRights(bound.candidate.assetId);signal.throwIfAborted();if(freezeCanonical(value.exhibition)!==canonical||value.publication.id!==publicationId||value.publication.revisionSha256!==revisionSha256||value.publication.status!=='published')throw Error('STATIC_PUBLICATION');};
- const detailAccess:DetailAccess|undefined=index.version===4&&!previousIndex?Object.freeze({revisionSha256,candidatesFor(artworkRevisionId:string,signal=AbortSignal.timeout(30000)){return detailOperation(async()=>{signal.throwIfAborted();const candidates=[...detailCandidates.values()].filter(item=>item.artworkRevisionId===artworkRevisionId).map(item=>item.candidate);if(candidates[0])await recheckDetail(candidates[0].candidateId,signal);for(const candidate of candidates)checkDetailRights(candidate.assetId);signal.throwIfAborted();return Object.freeze(candidates);});},recheck(candidateId:string,signal:AbortSignal){return detailOperation(()=>recheckDetail(candidateId,signal));},fetch(candidateId:string,signal:AbortSignal,progress?:(loadedBytes:number)=>void){return detailOperation(async()=>{await recheckDetail(candidateId,signal);const bound=detailCandidates.get(candidateId)!,entry=detailEntries.find(item=>item.assetId===bound.candidate.assetId)!;const bytes=await readDetail(entry.path,entry.bytes,signal,true,progress);if(bytes.length!==entry.bytes||await hash(bytes)!==entry.sha256)throw Error('STATIC_ASSET_HASH');await recheckDetail(candidateId,signal);return bytes;});}}):undefined;
+ const detailAccess:DetailAccess|undefined=index.version===4&&!previousIndex&&!stageFetch?Object.freeze({revisionSha256,candidatesFor(artworkRevisionId:string,signal=AbortSignal.timeout(30000)){return detailOperation(async()=>{signal.throwIfAborted();const candidates=[...detailCandidates.values()].filter(item=>item.artworkRevisionId===artworkRevisionId).map(item=>item.candidate);if(candidates[0])await recheckDetail(candidates[0].candidateId,signal);for(const candidate of candidates)checkDetailRights(candidate.assetId);signal.throwIfAborted();return Object.freeze(candidates);});},recheck(candidateId:string,signal:AbortSignal){return detailOperation(()=>recheckDetail(candidateId,signal));},fetch(candidateId:string,signal:AbortSignal,progress?:(loadedBytes:number)=>void){return detailOperation(async()=>{await recheckDetail(candidateId,signal);const bound=detailCandidates.get(candidateId)!,entry=detailEntries.find(item=>item.assetId===bound.candidate.assetId)!;const bytes=await readDetail(entry.path,entry.bytes,signal,true,progress);if(bytes.length!==entry.bytes||await hash(bytes)!==entry.sha256)throw Error('STATIC_ASSET_HASH');await recheckDetail(candidateId,signal);return bytes;});}}):undefined;
  if(previousIndex){
   // The current publication must itself pass its normal validation before it
   // can authorize exact historical Wheat bytes absent from its inventory.
@@ -285,7 +286,7 @@ async function loadVerifiedStaticPublication(previousIndex?: string,attachPrivat
   if(!retainsCopyInventory(index,{...activeIndex,assets:[...activeIndex.assets,...supplemental]},activeIndex.version===4))throw Error('STATIC_PREVIOUS_ASSETS');
  }
  const publication:PublicPublication={...value,local:{kind:"static",verifiedIndexSha256:expectedIndex!,entranceBootstrapBytes:indexBytes+p.length,fetcher:fetchAsset,assetFetcher:fetchAsset,check,...(detailAccess?{detailAccess}:{})}};if(detailAccess){const attestations=new Map<string,StaticDetailAttestation>();for(const {candidate,artworkRevisionId} of detailCandidates.values()){const media=candidate.featureReport.media;if(media.kind==='image')attestations.set(candidate.candidateId,Object.freeze({indexSha256:expectedIndex!,publicationSha256:index.publication.sha256,revisionSha256,qualification:Object.freeze({candidateId:candidate.candidateId,tier:candidate.tier,sourceBindingSha256:candidate.sourceBindingSha256,featureReportSha256:candidate.featureReportSha256,inspector:candidate.featureReport.inspector,model:candidate.featureReport.cost.model,residentBytes:candidate.featureReport.cost.residentBytes,peakAdditionalBytes:candidate.featureReport.cost.peakAdditionalBytes}),candidate:Object.freeze({artworkRevisionId,sha256:candidate.sha256,bytes:candidate.bytes,mime:candidate.mime,width:media.width,height:media.height})}));}verifiedDetailOwners.set(detailAccess,{owner:publication,publication:publication.publication,exhibition:publication.exhibition,local:publication.local!,attestations});}
- if(!previousIndex)await attachPrivateStaticRoomIndirect(publication,
+ if(!previousIndex&&!stageFetch)await attachPrivateStaticRoomIndirect(publication,
   {publicationId,revisionSha256,indexSha256:expectedIndex!,bodySha256:index.publication.sha256},
   (path,limit,signal)=>read(path,limit,signal,true),hash);
  if(previousIndex===undefined&&ownedIndexMeta&&expectedIndex){
@@ -305,7 +306,7 @@ async function loadVerifiedStaticPublication(previousIndex?: string,attachPrivat
        if(await hash(new TextEncoder().encode(canonical))!==revisionSha256||!shadowCurrent())return;
        return ()=>shadowCurrent()&&freezeCanonical(exhibition)===canonical;
      }});
-   if(attachPrivateShadows&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
+   if(!stageFetch&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
      await import('./viewer/private-static-shadow-companions')
        .then(({attachNativeStaticShadowCompanions})=>attachNativeStaticShadowCompanions(publication,shadowSource))
        .catch(()=>undefined);
@@ -320,6 +321,6 @@ async function loadVerifiedStaticPublication(previousIndex?: string,attachPrivat
 export async function loadStaticPublication(previousIndex?:string):Promise<PublicPublication>{return (await loadVerifiedStaticPublication(previousIndex)).publication;}
 
 /** The held base stage serves only its sealed export, before any bake exists. */
-export async function loadOwnedStaticShadowCapturePublication():Promise<PublicPublication>{
- return (await loadVerifiedStaticPublication(undefined,false)).publication;
+export async function loadOwnedStaticShadowCapturePublication(stageFetch:typeof fetch):Promise<PublicPublication>{
+ return (await loadVerifiedStaticPublication(undefined,stageFetch)).publication;
 }

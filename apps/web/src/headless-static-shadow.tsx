@@ -8,6 +8,7 @@ import {loadOwnedStaticShadowCapturePublication,verifiedStaticShadowPublication}
 import {selectedExhibitionViewerBudget} from './viewer/exhibition-budget';
 import {createStaticShadowRealization} from './viewer/static-shadow-realization';
 import {staticShadowMountedRoleIdentity} from './viewer/static-shadow-mounted-role-identity';
+import {ownedStaticShadowStageFetch} from './viewer/static-shadow-stage-fetch';
 import {planStaticShadowStockFixtures} from './viewer/static-shadow-stock-fixture';
 import type {StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {MountedStaticShadowDepthRequest} from './viewer/static-shadow-mounted-depth';
@@ -130,7 +131,8 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
     release();
   };
   try{
-    const publication=await loadOwnedStaticShadowCapturePublication();
+    const stageFetch=ownedStaticShadowStageFetch(signal,current);
+    const publication=await loadOwnedStaticShadowCapturePublication(stageFetch);
     const source=Object.freeze({...plan.depth.source});
     if(!current())return;
     const base=await openPrivateStaticShadowCompanions(publication,source,plan.baseManifestSha256,
@@ -186,7 +188,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
       appearance={()=>({baseColor:[.8,.8,.8],roughness:1,metalness:0})}
       publicSource={{publicationId:source.publicationId,revisionSha256:source.revisionSha256,
         assets:publication.assets,resources:publication.resources,materialMapBatch:publication.materialMapBatch,
-        ...local,detailPublication:publication}}
+        ...local,floorFetcher:stageFetch,detailPublication:publication}}
       viewerBudget={budget}
       staticShadowRealization={realization}/>));
     const outcome=await settled;

@@ -8,9 +8,10 @@ import {fixtureURL,readOex} from '@exhibitos/spec';
 vi.mock('./drafts/example',()=>({newDraft:()=>({})}));
 vi.mock('./drafts/exhibition-validation.mjs',()=>({validateExhibition:()=>({valid:true})}));
 vi.mock('./drafts/validator',()=>({validateDraft:()=>({valid:true})}));
-import {loadStaticPublication,staticArtworkDetailAttestation,staticDetailAttestation} from './static-publication-source';
+import {loadOwnedStaticShadowCapturePublication,loadStaticPublication,staticArtworkDetailAttestation,staticDetailAttestation} from './static-publication-source';
 import {AssetScheduler} from './viewer/loading';
 import {fetchRegisteredMaterialTexture} from './floor-texture-renderer';
+import {ownedStaticShadowStageFetch} from './viewer/static-shadow-stage-fetch';
 const digest=(b:Uint8Array|string)=>createHash('sha256').update(b).digest('hex');
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 function setup(options:{badAssetPath?:boolean;badPublicationPath?:boolean;corruptAsset?:boolean}={}){
@@ -89,6 +90,28 @@ describe('static publication content-addressed reads',()=>{
  it('keeps the index fresh and uses browser HTTP caching only for verified hashed data',async()=>{
   const s=setup(),publication=await loadStaticPublication();expect(publication.local?.verifiedIndexSha256).toBe(s.indexDigest);const response=await publication.local!.fetcher(`/api/v1/publications/${s.publicationId}/assets/${s.assetId}`);expect(await response.text()).toBe('synthetic-public-asset');
   expect(s.requests).toEqual([{path:'/static-publication-index.json',cache:'no-store'},{path:'/'+s.pubPath,cache:'default'},{path:'/'+s.assetPath,cache:'default'}]);
+ });
+ it('uses only the private same-job cookie path for staged index, body and asset reads',async()=>{
+  const sample=setup(),network=vi.mocked(globalThis.fetch),controller=new AbortController();
+  vi.stubGlobal('location',new URL('http://127.0.0.1:41117/'));
+  const scoped=ownedStaticShadowStageFetch(controller.signal,()=>true);
+  const staged=await loadOwnedStaticShadowCapturePublication(scoped);
+  const url=staged.assets[0]!.url;
+  expect(await (await staged.local!.fetcher(url)).text()).toBe('synthetic-public-asset');
+  expect(network.mock.calls.map(([path,init])=>[path,init?.credentials,init?.redirect]))
+    .toEqual(['/static-publication-index.json','/'+sample.pubPath,'/'+sample.assetPath]
+      .map(path=>[path,'same-origin','error']));
+  expect(staged.local?.detailAccess).toBeUndefined();
+  await expect(scoped('http://example.invalid/data/'+ 'a'.repeat(64)+'.bin')).rejects.toThrow('STAGE_MEMBER');
+  await expect(scoped('/static-publication-index.json?alias=1')).rejects.toThrow('STAGE_MEMBER');
+  await expect(scoped('/static-publication-index.json',{method:'POST'})).rejects.toThrow('STAGE_MEMBER');
+  await expect(scoped('/api/v1/publications/'+sample.publicationId)).rejects.toThrow('STAGE_MEMBER');
+  controller.abort();
+  await expect(staged.local!.fetcher(url)).rejects.toThrow('STAGE_MEMBER');
+  expect(network).toHaveBeenCalledTimes(3);
+  vi.stubGlobal('location',new URL('https://public.example/'));
+  await loadStaticPublication();
+  expect(network.mock.calls.slice(3).map(([,init])=>init?.credentials)).toEqual(['omit','omit']);
  });
  it.each(['deadline','cancel'] as const)('releases a serial loader after a stalled body ends by %s',async(mode)=>{
   const sample=setup(),publication=await loadStaticPublication(),fetchFixture=globalThis.fetch;
