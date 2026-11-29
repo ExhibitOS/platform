@@ -159,15 +159,15 @@ async function lockedOexSpec(sourceRoot) {
   return lock?.packages?.['']?.dependencies?.['@exhibitos/spec'];
 }
 
-function assertRoomIndirectOexSpec(spec, freshOexValidation, currentFurnishings) {
+function assertQualifiedDraft40OexSpec(spec, freshOexValidation, currentFurnishings) {
   if (freshOexValidation || !currentFurnishings || spec !== `file:${ROOM_INDIRECT_OEX_SPEC_PATH}`)
     fail('NATIVE_PACKAGE_SOURCE_INVALID');
 }
 
-export async function copyFreshOexValidationFiles(sourceRoot, platformRoot, tracked, freshOexValidation, requireOexSpec = freshOexValidation, currentFurnishings = false, qualifiedRoomIndirect = false) {
+export async function copyFreshOexValidationFiles(sourceRoot, platformRoot, tracked, freshOexValidation, requireOexSpec = freshOexValidation, currentFurnishings = false, qualifiedDraft40 = false) {
   const spec=await lockedOexSpec(sourceRoot);
-  if (qualifiedRoomIndirect) {
-    assertRoomIndirectOexSpec(spec, freshOexValidation, currentFurnishings);
+  if (qualifiedDraft40) {
+    assertQualifiedDraft40OexSpec(spec, freshOexValidation, currentFurnishings);
     await copyCheckedValidationFile(sourceRoot,platformRoot,tracked,ROOM_INDIRECT_OEX_SPEC_PATH,ROOM_INDIRECT_OEX_SPEC_HASH);
   } else if (currentFurnishings) {
     if(spec!==`file:${CURRENT_OEX_SPEC_PATH}`)fail('NATIVE_PACKAGE_SOURCE_INVALID');
@@ -806,7 +806,7 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
   const furnishingsRelease=defaultFurnishingsRoot===undefined?undefined:await checkedDefaultFurnishingsRoot(defaultFurnishingsRoot);
   const currentFurnishings = isDefaultRelease(furnishingsRelease,['1.21.0']);
   if (indirectInputs) {
-    assertRoomIndirectOexSpec(await lockedOexSpec(source), freshOexValidation, currentFurnishings);
+    assertQualifiedDraft40OexSpec(await lockedOexSpec(source), freshOexValidation, currentFurnishings);
     const specArchive = join(source, ROOM_INDIRECT_OEX_SPEC_PATH);
     if (await checkedSource(specArchive, 'file') !== specArchive || await hash(specArchive) !== ROOM_INDIRECT_OEX_SPEC_HASH)
       fail('NATIVE_PACKAGE_SOURCE_INVALID');
@@ -853,7 +853,7 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
     workspacePortalFinishSelected && currentImageThumbnailSelected && !hayesPreopenTerminalSelected;
   const excluded = nativePackageExcludedFiles(freshOexValidation,normalOexSelected,hayesPreopenTerminalSelected,ordinaryInstalledFurnishingsSelected);
   for (const name of ['database','contracts','vendor']) tracked.set(name,await copyTrackedTree(name,platform,excluded));
-  await copyFreshOexValidationFiles(source,platform,tracked,freshOexValidation,freshOexValidation||normalOexSelected,currentFurnishings,Boolean(indirectInputs));
+  await copyFreshOexValidationFiles(source,platform,tracked,freshOexValidation,freshOexValidation||normalOexSelected,currentFurnishings,Boolean(indirectInputs)||pairedOrdinaryShadow);
   await copyNormalOexSelectedFile(source,platform,tracked,normalOexSelected,workspaceMaterialSelected,workspaceImportSelected,workspaceWallImportSelected,workspaceFurnishingSelected,workspaceFurnishingWriterSelected,workspaceFurnishingPublicationSelected,workspaceMaterialPublicationSelected,workspaceMaterialMultimapSelected,workspaceArtworkFramePreparationSelected,hayesOriginalSelected,hayesDispositionSelected,hayesReleaseSelected);
   await copyNativeFurnishings(furnishingsRelease?.root??source, platform, furnishingsRelease);
   if(defaultCatalogueBaseline)await copyDefaultCatalogueBaseline(source, platform, tracked, defaultCatalogueBaseline);
