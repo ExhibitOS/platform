@@ -55,12 +55,16 @@ const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()===shadowNamesp
 
 /** Reusable admission for the exact Native-borrowed cwd before reads or writes. */
 export function ordinaryStageRootGuard(rootIdentity,{cancelled=()=>false}={}){
+ return pinnedOrdinaryRoot('.',rootIdentity,cancelled);
+}
+
+function pinnedOrdinaryRoot(root,rootIdentity,cancelled){
  if(!exactKeys(rootIdentity,['device','inode']))fail();
  const {device,inode}=rootIdentity;
  if(!uint64(device)||!uint64(inode))fail();
  return async()=>{
   if(cancelled())throw Error('REFRESH_CANCELLED');
-  const stat=await lstat('.',{bigint:true});
+  const stat=await lstat(root,{bigint:true});
   if(cancelled())throw Error('REFRESH_CANCELLED');
   if(!stat.isDirectory()||(stat.mode&0o777n)!==0o700n||stat.uid!==BigInt(process.geteuid())||
       BigInt.asUintN(64,stat.dev).toString()!==device||BigInt.asUintN(64,stat.ino).toString()!==inode)fail();
@@ -80,6 +84,19 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
  const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedShadowPath);
  const {entries,read,manifest,manifestBytes,total}=await verifyBase();
+ const source=await ordinaryViewOnlySource(entries,read,basePins);
+ const {bodySha256}=source;
+ // Exact manifest equality also preserves the checked index/body join. This
+ // stays in the same held cwd; the owner must keep it immutable until commit.
+ const revalidate=async()=>{await verifyBase();};
+ // The caller can enumerate but cannot mutate the manifest witnesses used by read.
+ const stage=Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
+  entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});
+ baseStages.set(stage,{manifest,manifestBytes,total,basePins,checkRoot,cancelled,claimed:false});
+ return stage;
+}
+
+async function ordinaryViewOnlySource(entries,read,{publicationId,revisionSha256,indexSha256}){
  if(!entries.has('index.html')||entries.has('studio.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
  let bodySha256;
  try{
@@ -92,19 +109,27 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
   if(publication?.id!==publicationId||publication.revisionSha256!==revisionSha256||publication.status!=='published')fail();
   bodySha256=member.sha256;
  }catch(error){if(error.message==='REFRESH_CANCELLED')throw error;fail();}
- const source=Object.freeze({publicationId,revisionSha256,indexSha256,bodySha256});
- // Exact manifest equality also preserves the checked index/body join. This
- // stays in the same held cwd; the owner must keep it immutable until commit.
- const revalidate=async()=>{await verifyBase();};
- // The caller can enumerate but cannot mutate the manifest witnesses used by read.
- const stage=Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
-  entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});
- baseStages.set(stage,{manifest,manifestBytes,total,basePins,checkRoot,cancelled,claimed:false});
- return stage;
+ return Object.freeze({publicationId,revisionSha256,indexSha256,bodySha256});
 }
 
 const sameSource=(a,b)=>b&&a.publicationId===b.publicationId&&a.revisionSha256===b.revisionSha256&&
  a.indexSha256===b.indexSha256&&a.bodySha256===b.bodySha256;
+
+function shadowResources(source,descriptor){
+ const expected=new Map();
+ if(!sameSource(source,descriptor?.source)||!Array.isArray(descriptor.variants))fail();
+ for(const variant of descriptor.variants){
+  if(!Array.isArray(variant?.projections))fail();
+  for(const projection of variant.projections){
+   const resource=projection?.resource;
+   if(typeof resource?.sha256!=='string'||!sha.test(resource.sha256)||
+      !Number.isSafeInteger(resource.bytes)||resource.bytes<=0||resource.bytes>fileLimit||
+      (expected.has(resource.sha256)&&expected.get(resource.sha256)!==resource.bytes))fail();
+   expected.set(resource.sha256,resource.bytes);
+  }
+ }
+ return expected;
+}
 
 /** Consume the same-job producer release to plan only an ordinary final
  * manifest and its newly owned private members. The writer still owns stage
@@ -125,19 +150,8 @@ export function planOrdinaryStaticShadowCompanions(stage,preparation){
     base.manifest.files.length+release.resources.length+1>=entryLimit)fail();
  const descriptorSize=Buffer.byteLength(release.canonicalBake);
  if(!descriptorSize||descriptorSize>fileLimit)fail();
- const expected=new Map();
  let descriptor;try{descriptor=JSON.parse(release.canonicalBake);}catch{fail();}
- if(!sameSource(stage.source,descriptor?.source)||!Array.isArray(descriptor.variants))fail();
- for(const variant of descriptor.variants){
-  if(!Array.isArray(variant?.projections))fail();
-  for(const projection of variant.projections){
-   const resource=projection?.resource;
-   if(typeof resource?.sha256!=='string'||!sha.test(resource.sha256)||
-      !Number.isSafeInteger(resource.bytes)||resource.bytes<=0||resource.bytes>fileLimit||
-      (expected.has(resource.sha256)&&expected.get(resource.sha256)!==resource.bytes))fail();
-   expected.set(resource.sha256,resource.bytes);
-  }
- }
+ const expected=shadowResources(stage.source,descriptor);
  if(expected.size!==release.resources.length)fail();
 
  let total=base.total+descriptorSize;
@@ -221,6 +235,58 @@ export async function finalizeOrdinaryStaticShadowStage(stage,preparation,curren
  }finally{
   preparation?.retire?.();
  }
+}
+
+/**
+ * Dedicated completed-output reader for the authenticated Native Viewer.
+ * The Native opener independently verifies the completed job and supplies
+ * its final receipt pins and named output identity. Generic reads cannot
+ * access the manifest or any private member through this reader.
+ */
+export async function verifiedPrivateStaticShadowPublicationSource(request,{cancelled=()=>false}={}){
+ if(!exactKeys(request,['sourceDir','rootIdentity','sourceManifestSha256','indexSha256','publicationId','revisionSha256']))fail();
+ const {sourceDir,rootIdentity,sourceManifestSha256,indexSha256,publicationId,revisionSha256}=request;
+ if(typeof sourceDir!=='string'||resolve(sourceDir)!==sourceDir||typeof publicationId!=='string'||!publicationId||
+    ![sourceManifestSha256,indexSha256,revisionSha256].every(value=>typeof value==='string'&&sha.test(value)))fail();
+ const checkRoot=pinnedOrdinaryRoot(sourceDir,rootIdentity,cancelled);
+ const pins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
+ const verified=await verifyTree(sourceDir,pins,cancelled,checkRoot);
+ if(verified.entries.size+1>entryLimit||verified.total+verified.manifestBytes.length>totalLimit)fail();
+ const source=await ordinaryViewOnlySource(verified.entries,verified.read,pins);
+ const paths=[...verified.entries.keys()];
+ const first=paths.findIndex(reservedShadowPath);
+ if(first<1)fail();
+ const memberPaths=paths.slice(first);
+ const [descriptorPath]=memberPaths;
+ const descriptorEntry=verified.entries.get(descriptorPath);
+ if(descriptorPath!==`${shadowNamespace}/${descriptorEntry.sha256}.json`)fail();
+ let descriptor;try{descriptor=JSON.parse(await verified.read(descriptorPath));}
+ catch(error){if(error.message==='REFRESH_CANCELLED')throw error;fail();}
+ if(!exactKeys(descriptor,['version','source','inventorySha256','projectionPolicySha256','variants'])||
+    !exactKeys(descriptor.source,['publicationId','revisionSha256','indexSha256','bodySha256'])||
+    descriptor.version!==1||![descriptor.inventorySha256,descriptor.projectionPolicySha256].every(value=>typeof value==='string'&&sha.test(value))||
+    !Array.isArray(descriptor.variants)||descriptor.variants.length!==2||
+    descriptor.variants[0]?.quality!=='compact'||descriptor.variants[1]?.quality!=='detailed')fail();
+ const expected=shadowResources(source,descriptor);
+ const sorted=[...expected.keys()].sort();
+ if(!sorted.length||memberPaths.length!==sorted.length+1||sorted.some((sha256,i)=>{
+  const path=`${shadowNamespace}/${sha256}.bin`,entry=verified.entries.get(path);
+  return memberPaths[i+1]!==path||entry?.sha256!==sha256||entry.bytes!==expected.get(sha256);
+ }))fail();
+
+ const ordinary=new Set(paths.slice(0,first)),companions=new Set(memberPaths);
+ const read=path=>{if(!ordinary.has(path))return Promise.reject(Error('REFRESH_SOURCE_INVALID'));return verified.read(path);};
+ const readMember=path=>{if(!companions.has(path))return Promise.reject(Error('REFRESH_SOURCE_INVALID'));return verified.read(path);};
+ const readManifest=async()=>{
+  const bytes=await readRegular(sourceDir,'static-export-manifest.json',manifestLimit,cancelled,checkRoot);
+  if(digest(bytes)!==sourceManifestSha256)fail();
+  return bytes;
+ };
+ await checkRoot();
+ return {
+  entries:new Map([...ordinary].map(path=>[path,Object.freeze({...verified.entries.get(path)})])),read,
+  shadow:Object.freeze({manifestSha256:sourceManifestSha256,source,memberPaths:Object.freeze(memberPaths),readManifest,readMember}),
+ };
 }
 
 // The retained private-editor export is recognized only by its complete known
