@@ -97,6 +97,7 @@ import {observeStaticShadowPlacement} from './viewer/static-shadow-placement';
 import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings';
 import {registerShadowOptics} from './viewer/static-shadow-optics';
 import {captureMountedStaticShadowDepth} from './viewer/static-shadow-mounted-depth';
+import {observeLiveShadowFrame} from './viewer/static-shadow-frame-observation';
 import {planStaticShadowArtworkDemand,runStaticShadowArtworkDemand,type StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
@@ -1177,7 +1178,12 @@ export function GeometryPreview({
           contactShadows?.setView(camera);
           if(!ceilingFill?.hasUpperAngular)shadowPass.flush(camera);
           artworkDrawnInFrame = false;
-          try { renderer.render(scene, camera); } finally { shadowPass.afterRender(); }
+          try {
+            if(diagnosticsEnabled()){
+              const frame=observeLiveShadowFrame(three,renderer,scene,()=>renderer.render(scene,camera));
+              canvas.dataset.liveShadowFrame=JSON.stringify(frame);
+            }else renderer.render(scene,camera);
+          }finally{shadowPass.afterRender();}
           const poseFrame=nativeCameraPoseFrame.current,bridge=editingRef.current;
           publishNativeCameraPose(canvas.dataset,poseFrame?{...poseFrame,appliedToken:cameraAppliedToken.current,
             available:!!session&&!publicSource&&fillHost&&!!bridge&&!bridge.disabled&&!bridge.preview&&nativePoseEditorIdle()&&
@@ -4157,13 +4163,16 @@ export function GeometryPreview({
         if(ownedArtworkDemand&&shadowOpticsSettled&&staticShadowRealization){
           const projection=staticShadowRealization.takeDepthRequest();
           const publication=publicSource.detailPublication;
-          if(projection&&publication?.local&&publication.local.check===publicSource.check&&
-            publication.assets===publicSource.assets&&publication.publication.id===publicSource.publicationId&&
-            publication.publication.revisionSha256===publicSource.revisionSha256){
+          if(projection){
+            let outcome:'complete'|'declined'|'unconfirmed'='declined';
             try{
+              projection.started?.();
+              if(!publication?.local||publication.local.check!==publicSource.check||
+                publication.assets!==publicSource.assets||publication.publication.id!==publicSource.publicationId||
+                publication.publication.revisionSha256!==publicSource.revisionSha256)return;
               await Promise.all([materialWork,shadowOpticsSettled]);
               let reservation=0;
-              await captureMountedStaticShadowDepth(three,renderer,staticShadowRealization,{
+              const captured=await captureMountedStaticShadowDepth(three,renderer,staticShadowRealization,{
                 signal:abort.signal,authorize:checkPublicAvailability,
                 current:()=>ownedArtworkDemand.current()&&!disposed&&!gpuLost&&!publicDisplayStopped&&
                   floorSettled&&surfaceSettled&&!sharedDetail&&!xrActive.current&&!artworkReleaseFailure,
@@ -4174,13 +4183,15 @@ export function GeometryPreview({
                   return ()=>peak.release(key);
                 },
               },publication,document,compactQuality?'compact':'detailed',projection);
+              if(captured)outcome='complete';
             }catch(error){
               if(error instanceof AssetReleaseUnconfirmedError){
                 artworkReleaseFailure??=error;
                 scheduler.stopUnconfirmed(error);
+                outcome='unconfirmed';
               }
-              // The private producer may decline. The ordinary rendering path
-              // stays available and no depth candidate is published by Viewer.
+            }finally{
+              projection.settled?.(outcome);
             }
           }
         }

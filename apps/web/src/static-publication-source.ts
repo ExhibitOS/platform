@@ -296,14 +296,20 @@ async function loadVerifiedStaticPublication(previousIndex?: string):Promise<{pu
        ownedIndexMeta.isConnected&&ownedIndexMeta.name==='exhibitos-static-index'&&ownedIndexMeta.content===expectedIndex;
    const assets=publication.assets;
    const shadowCurrent=()=>current()&&publication.assets===assets&&local?.check===check;
+   const shadowSource={publicationId,revisionSha256,indexSha256:expectedIndex,bodySha256:index.publication.sha256};
    verifiedStaticShadowPublications.set(publication,{document:exhibition,current:shadowCurrent,
-     source:{publicationId,revisionSha256,indexSha256:expectedIndex,bodySha256:index.publication.sha256},
+     source:shadowSource,
      async pinContent(){
        if(!shadowCurrent())return;
        const canonical=freezeCanonical(exhibition);
        if(await hash(new TextEncoder().encode(canonical))!==revisionSha256||!shadowCurrent())return;
        return ()=>shadowCurrent()&&freezeCanonical(exhibition)===canonical;
      }});
+   if(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
+     await import('./viewer/private-static-shadow-companions')
+       .then(({attachNativeStaticShadowCompanions})=>attachNativeStaticShadowCompanions(publication,shadowSource))
+       .catch(()=>undefined);
+   }
    if(value.exhibition.lights?.some(light=>light.type==='spot'&&light.castsShadow===true))verifiedStaticBoxSources.set(publication,{
      document:exhibition,current,
      member:id=>index.assets.find(row=>row.assetId===id&&row.mime==='model/gltf-binary'&&row.path===`data/${row.sha256}.bin`),

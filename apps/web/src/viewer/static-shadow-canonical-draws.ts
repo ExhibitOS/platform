@@ -44,7 +44,10 @@ function sameMaterial(a: ObservedDraw['material'], b: ObservedDraw['material']) 
     a.renderSide === b.renderSide && a.shadowSide === b.shadowSide;
 }
 
-async function geometryDigest(draw: ObservedDraw, charge: (bytes: number) => boolean) {
+export async function staticShadowGeometrySha256(
+  draw: Pick<ObservedDraw,'positions'|'indices'>,
+  charge: (bytes: number) => boolean,
+) {
   const {positions,indices} = draw;
   if (!(positions instanceof Float32Array) || !(indices instanceof Uint32Array) ||
     !positions.length || positions.length % 3 || !indices.length || indices.length % 3 ||
@@ -111,7 +114,7 @@ export async function joinCanonicalStaticShadowDraws(
           typeof binding.casts !== 'boolean' || typeof binding.receives !== 'boolean' ||
           !binding.casts && !binding.receives || !isSha256(binding.geometrySha256)) break;
         const {casts,receives} = binding, material = {...draw.material}, expectedDigest = binding.geometrySha256;
-        const digest = await geometryDigest(draw,charge);
+        const digest = await staticShadowGeometrySha256(draw,charge);
         if (!isCurrent()) return;
         if (!digest || digest !== expectedDigest) break;
         drawn.push({key:draw.key,geometrySha256:digest,worldFromLocal:matrix,material,casts,receives});
