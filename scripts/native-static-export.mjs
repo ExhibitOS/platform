@@ -24,6 +24,10 @@ try {
     detailPhase='startup';
     const {runNativeDetailExport}=await import('./native-detail-export-runner.mjs');
     await runNativeDetailExport({origin,publicationId,runtimeRoot,output,privateEditor:extra[0]==='--private-editor',onPhase:phase=>{if(detailPhases.has(phase))detailPhase=phase;}});finished=true;
+  }else if(extra.length===1&&extra[0]==='--native-ordinary-shadow-v1'){
+    const {runNativeOrdinaryShadowExport}=await import('./native-ordinary-shadow-export-runner.mjs');
+    await runNativeOrdinaryShadowExport({origin,publicationId,runtimeRoot,output});
+    finished=true;
   }else{
     if(extra.length > 1 || (extra.length === 1 && !['--private-editor','--private-room-indirect-v1'].includes(extra[0]))) throw Error('STATIC_NATIVE_USAGE');
     process.stdin.once('end', parentGone);

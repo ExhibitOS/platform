@@ -288,7 +288,7 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
    rootIdentity,publicationId,revisionSha256:receipt.revisionSha256,
    indexSha256:receipt.indexSha256,sourceManifestSha256:receipt.manifestSha256,
   },{cancelled:()=>!current()});
-  const {observation,plan}=await observe(stage,signal);
+  const {observation,plan}=await observe(stage,signal,Object.freeze({...receipt}));
   if(!current())fail('STATIC_NATIVE_STAGE','output');
   const preparation=await prepareOrdinaryStaticShadowOutput(stage,observation,{
    signal,current,verifyFinalOrdinarySource:async()=>{
