@@ -4,6 +4,7 @@ import {FURNISHING_NAMESPACE,WORKSPACE_FURNISHING_NAMESPACE} from '@exhibitos/st
 import * as three from 'three';
 import {expect,test,vi} from 'vitest';
 import {registerFurnishingShadowRoles} from './static-shadow-furnishings';
+import {staticShadowMountedRoleIdentity} from './static-shadow-mounted-role-identity';
 import {createStaticShadowRealization} from './static-shadow-realization';
 import {createOwnerFurnishingScene} from '../workspace-furnishing/owner-scene';
 import {mountOwnerWorkspacePlacement} from '../workspace-furnishing/owner-placement';
@@ -57,6 +58,10 @@ test('workspace placement is observable only after the ordinary publication righ
     resident:()=>0,changed:()=>{},modelSource:()=>({check:async()=>{},open:vi.fn()}),
     publicAuthority:{check,valid:()=>rights}});
   const role={key:`workspace-furnishing/${placement.id}`,branch:'workspace-placement'};
+  const source={publicationId:id(9),revisionSha256:'a'.repeat(64),indexSha256:'b'.repeat(64),bodySha256:'c'.repeat(64)};
+  expect(staticShadowMountedRoleIdentity(doc,source,role)).toEqual(['ordinary-static-shadow-workspace',
+    source,role.key,role.branch,item.id,1,item.model.mime,item.model.bytes,item.model.sha256]);
+  expect(staticShadowMountedRoleIdentity(doc,source,{...role,key:`workspace-furnishing/${id(4)}`})).toBeUndefined();
   const scope=createStaticShadowRealization(doc,[role],()=>true);
   const observer=registerFurnishingShadowRoles(three,doc,model,rooms,[],scope.attach(doc,()=>true)!);
   try{
