@@ -89,8 +89,13 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  // Exact manifest equality also preserves the checked index/body join. This
  // stays in the same held cwd; the owner must keep it immutable until commit.
  const revalidate=async()=>{await verifyBase();};
+ const readManifest=async()=>{
+  const bytes=await readRegular('.','static-export-manifest.json',manifestLimit,cancelled,checkRoot);
+  if(!bytes.equals(manifestBytes))fail();
+  return bytes;
+ };
  // The caller can enumerate but cannot mutate the manifest witnesses used by read.
- const stage=Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
+ const stage=Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,readManifest,
   entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});
  baseStages.set(stage,{manifest,manifestBytes,total,basePins,checkRoot,cancelled,claimed:false});
  return stage;

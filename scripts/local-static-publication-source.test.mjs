@@ -70,6 +70,10 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    assert.equal((await (await verifiedOrdinaryBaseStage(request)).read('index.html')).toString(),html);
    const manifestName='static-export-manifest.json';
    const stock=await readFile(manifestName);
+   const borrowed=await verified.readManifest();
+   assert.deepEqual(borrowed,stock);
+   borrowed.fill(0);
+   assert.deepEqual(await verified.readManifest(),stock);
    const originalBody=await readFile(row.path);
    const original=JSON.parse(stock);
    const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -85,6 +89,7 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
     const ordinary=await localStaticPublicationSource({...pins,sourceDir:moved});
     assert.deepEqual(await ordinary.read(path),bytes);
     await assert.rejects(verified.revalidate(),invalid);
+    await assert.rejects(verified.readManifest(),invalid);
     if(reserved)await assert.rejects(verifiedOrdinaryBaseStage(pins),invalid);
     else assert.deepEqual(await (await verifiedOrdinaryBaseStage(pins)).read(path),bytes);
     await rm(path.split('/')[0],{recursive:true});
@@ -146,6 +151,7 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    await assert.rejects(verified.read(row.path));
    cancelled=true;
    await assert.rejects(verified.read('index.html'),/REFRESH_CANCELLED/);
+   await assert.rejects(verified.readManifest(),/REFRESH_CANCELLED/);
    await rm(row.path);
    await writeFile(row.path,originalBody);
    const ready=await verifiedOrdinaryBaseStage(request);
