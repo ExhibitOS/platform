@@ -939,6 +939,7 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
   for(const name of ['pages-publication-source.mjs','local-static-publication-source.mjs','refresh-static-publication.mjs']) await copy(join(source,'scripts',name),join(platform,'scripts',name));
   await copy(join(source,'scripts/native-static-export.mjs'),join(platform,'scripts/native-static-export.mjs'));
   await copy(join(source,'scripts/native-ordinary-shadow-export-runner.mjs'),join(platform,'scripts/native-ordinary-shadow-export-runner.mjs'));
+  await copy(join(source,'scripts/native-ordinary-shadow-observer.mjs'),join(platform,'scripts/native-ordinary-shadow-observer.mjs'));
   await copy(join(source,'scripts/native-detail-capability.mjs'),join(platform,'scripts/native-detail-capability.mjs'));
   // Preserve only the previously qualified exact-owner Wheat capability.
   if(typeof modelPreparationSelected!=='boolean'||modelPreparationSelected&&(!hayesReleaseSelected||!privateStaticEditor||hayesReleaseProbeSelected||hayesDispositionProbeSelected||hayesSessionProbeSelected||workspaceFurnishingSelectedImport||workspaceMaterialSelectedImport||workspaceMaterialMultimapSelectedImport))fail('NATIVE_PACKAGE_INPUT_INVALID');

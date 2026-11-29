@@ -2,6 +2,7 @@
 import {isAbsolute} from 'node:path';
 import {parseStaticJson} from '../apps/web/src/static-json.mjs';
 import {exportNativeOrdinaryShadowStage} from './export-static-publication.mjs';
+import {openNativeOrdinaryShadowObserver,readNativeStaticShadowModule} from './native-ordinary-shadow-observer.mjs';
 
 const CONTROL=4096, METADATA=2*1024*1024, RESOURCE=25*1024*1024, TOTAL=100*1024*1024, RESOURCES=64;
 const invalid=()=>Error('STATIC_NATIVE_SHADOW_PROTOCOL');
@@ -97,6 +98,7 @@ function settledResources(observation,plan){
 export async function runNativeOrdinaryShadowExport({
  origin,publicationId,runtimeRoot,output,input=process.stdin,stdout=process.stdout,
  exporter=exportNativeOrdinaryShadowStage,overallSignal=AbortSignal.timeout(720000),
+ readRenderer=readNativeStaticShadowModule,openObserver=openNativeOrdinaryShadowObserver,
 }){
  const url=new URL(origin);
  if(output!=='.'||typeof runtimeRoot!=='string'||!isAbsolute(runtimeRoot)||
@@ -132,10 +134,10 @@ export async function runNativeOrdinaryShadowExport({
  try{
   const startup=await timed(5000,()=>json(CONTROL));
   const ownerIds=['jobId','runtimeGeneration','workspaceId','tenantId','principalId','publicationId'];
-  if(!exact(startup,['version','kind',...ownerIds,'revisionSha256','origin','rootIdentity'])||
+  if(!exact(startup,['version','kind',...ownerIds,'revisionSha256','origin','rootIdentity','rendererSha256'])||
      startup.version!==1||startup.kind!=='start'||!ownerIds.every(key=>uuid(startup[key]))||
-     startup.origin!==origin||startup.publicationId!==publicationId||!sha(startup.revisionSha256))throw invalid();
-  const {jobId,runtimeGeneration,rootIdentity,revisionSha256}=startup;
+     startup.origin!==origin||startup.publicationId!==publicationId||!sha(startup.revisionSha256)||!sha(startup.rendererSha256))throw invalid();
+  const {jobId,runtimeGeneration,rootIdentity,revisionSha256,rendererSha256}=startup;
   const frameContext={version:1,jobId,runtimeGeneration};
   const sameJob=(value,kind)=>value?.version===1&&value.kind===kind&&
    value.jobId===jobId&&value.runtimeGeneration===runtimeGeneration;
@@ -158,6 +160,22 @@ export async function runNativeOrdinaryShadowExport({
     const baseKeys=['version','kind','jobId','runtimeGeneration','baseManifestSha256'];
     if(!sameJob(ack,'verified-base')||!exact(ack,baseKeys)||ack.baseManifestSha256!==base)throw invalid();
     return timed(120000,async()=>{
+     const renderer=await readRenderer(rendererSha256,signal);
+     let observer;
+     try{observer=await openObserver(stage,renderer,signal);}
+     finally{renderer.bytes.fill(0);}
+     try {
+      const request=json(CONTROL);
+      request.catch(()=>{});
+      await send({...frameContext,kind:'observe',baseManifestSha256:base,origin:observer.origin,cookie:observer.cookie});
+      const retire=await request;
+      if(!sameJob(retire,'retire-observer')||!exact(retire,baseKeys)||retire.baseManifestSha256!==base)throw invalid();
+     } finally {
+      await observer.retire();
+     }
+     signal.throwIfAborted();
+     await stage.revalidate();
+     await send({...frameContext,kind:'observer-retired',baseManifestSha256:base});
      const returned=await json(METADATA);
      if(!sameJob(returned,'settled')||returned.baseManifestSha256!==base||
         !sameSource(returned.source,stage.source))throw invalid();
