@@ -17,7 +17,7 @@ import {decode} from './imports.ts';
 import {FURNISHING_NAMESPACE,validateFurnishings,furnishingsFor,remapFurnishings,type FurnishingAsset} from '@exhibitos/studio-contract';
 import {furnishingResourcePair} from './furnishings.ts';
 import {VIEWING_PLAN_NAMESPACE,validateViewingPlan,remapViewingPlan,type ViewingPlan} from '@exhibitos/studio-contract';
-import {ARTWORK_THUMBNAIL_NAMESPACE,artworkThumbnailFor,validateArtworkThumbnail} from '@exhibitos/studio-contract';
+import {ARTWORK_THUMBNAIL_NAMESPACE,MAX_ARTWORK_THUMBNAIL_BYTES,artworkThumbnailFor,validateArtworkThumbnail} from '@exhibitos/studio-contract';
 import {validateThumbnailBytes} from './artwork-thumbnail.ts';
 import {ArtworkThumbnailReceipts} from './artwork-thumbnail-receipts.ts';
 import {cachedDisplayDerivative} from './display-derivative-cache.ts';
@@ -361,13 +361,14 @@ export class Publications {
     private readonly furnishingOwner:import('./native-oex-provenance.ts').NativeOexWorkspaceContext|undefined;
     constructor(pool: Pool, blobs?: BlobStore, nativeOexWorkspace?:import('./native-oex-provenance.ts').NativeOexWorkspaceContext,workspaceFurnishing?:import('./workspace-furnishing-intakes.ts').WorkspaceFurnishingIntakes,furnishingOwner?:import('./native-oex-provenance.ts').NativeOexWorkspaceContext,workspaceMaterial?:import('./workspace-material-intakes.ts').WorkspaceMaterialIntakes) { this.workspaceMaterial=workspaceMaterial; this.pool = pool; this.blobs = blobs; this.cms = new Cms(blobs); this.listingStudio = new Studio(nativeOexWorkspace); this.workspaceFurnishing=workspaceFurnishing; this.furnishingOwner=furnishingOwner; }
     private summary(row: PublicationRow) { return { publicationId: row.id, publicUrl: `/p/${row.id}`, revisionSha256: row.revision_sha256, publishedAt: new Date(row.published_at).toISOString(), status: row.status }; }
-    private async prepare(c: PoolClient, s: Session, candidate: Exhibition, exhibitionId:string,stage?:ReadinessStage,budget=67108864,checkpoint?:()=>void, originalImage?:NativeOriginalPublication['originalImage']) {
+    private async prepare(c: PoolClient, s: Session, candidate: Exhibition, exhibitionId:string,stage?:ReadinessStage,budget=67108864,checkpoint?:()=>void, originalImage?:NativeOriginalPublication['originalImage'],localStage?:NativeLocalPublicationStage) {
         if(!Number.isSafeInteger(budget)||budget<1||budget>536870912||budget>67108864&&!stage)throw new ApiError(409,'PUBLICATION_STAGE_UNAVAILABLE');
         const store=async(bytes:Buffer):Promise<PublicationBytes>=>{checkpoint?.();const result=await stageReadinessBytes(stage,bytes);checkpoint?.();return result;};
         const errors: PublicationIssue[] = [], prepared: PreparedAsset[] = [], media:PreparedMedia[]=[];
         let furnishings:PreparedFurnishing[]=[];
         let cover:PreparedCover|undefined;
         let totalBytes = 0;
+        let pendingThumbnailBytes = 0;
         const floorRecordings:FloorRecordingStatus[]=[];
         const at = new Date().toISOString();
         const hasWorkspaceMaterials=!!candidate.extensions&&Object.hasOwn(candidate.extensions,WORKSPACE_MATERIAL_NAMESPACE);
@@ -381,10 +382,14 @@ export class Publications {
             errors.push(issue(e.code, e.path, e.message, "Correct the referenced geometry, rights or accessibility field and save the draft before retrying."));
         if(candidate.mediaAssets.length>32||!validateViewerExperience(candidate).valid) errors.push(issue("PUBLICATION_LIMIT","/candidate/mediaAssets","Invalid bounded experience or more than32 media assets.","Correct the experience references and use at most32 approved media assets."));
         for(const [i,a]of candidate.artworks.entries())for(const e of validateArtworkDisplayPolicy(a).errors)errors.push(issue(e.code,`/candidate/artworks/${i}${e.path}`,e.message,'Use the exact approved selected-file policy and primary asset.'));
-        if (candidate.artworks.length > 64)
-            errors.push(issue("PUBLICATION_LIMIT", "/candidate/artworks", "At most 64 artworks per bounded publication.", "Split the exhibition into smaller publication drafts."));
+        const artworkLimit=localStage?.artworkLimit()??64;
+        if (candidate.artworks.length > artworkLimit)
+            errors.push(issue("PUBLICATION_LIMIT", "/candidate/artworks", `At most ${artworkLimit} artworks per bounded publication.`, "Split the exhibition into smaller publication drafts."));
         if (errors.length)
             return { issues: errors, prepared, media, cover,furnishings,at,floorRecordings };
+        // Derivative caches can be persisted during preparation. A draft
+        // rejected by the checks above has made no such writes.
+        if(candidate.artworks.length)localStage?.markEffectsPossible();
         const recordedFloors=recordedFloorScopes(candidate);
         const floorStatuses=new Map(recordedFloors.map(scope=>[scope,floorRecordingStatus(scope)]));
         floorRecordings.push(...floorStatuses.values());
@@ -582,10 +587,11 @@ export class Publications {
                     break;
                 }
                 const storedVariants:PreparedVariants|undefined=variants?.bytes?{...variants,bytes:await store(variants.bytes)}:variants;
-                // Keep at most 64 bounded 512KiB previews until required
-                // content has its budget; discarded previews never fill disk.
-                const storedThumbnail=thumbnail;
+                // Preserve the original buffered byte envelope while required
+                // content takes precedence over optional previews.
+                const storedThumbnail=thumbnail&&pendingThumbnailBytes+thumbnail.bytes.length<=64*MAX_ARTWORK_THUMBNAIL_BYTES ? thumbnail : undefined;
                 prepared.push({ artwork, sourceAssetId: primary.id, sourceSha256: primary.sha256, bytes: await store(result.bytes), mime: result.mime, variants:storedVariants, ...(coarseSource?{coarseSource}:{}),...(storedThumbnail?{thumbnail:storedThumbnail}:{}),...(gpu?{gpu:{binding:gpu.binding,bytes:await store(gpu.bytes)}}:{}) });
+                pendingThumbnailBytes+=storedThumbnail?.bytes.length??0;
             }
             catch (error) {
                 checkpoint?.();
@@ -603,8 +609,8 @@ export class Publications {
         const row = await this.studio.access(c, s, id);
         // Larger aggregates require private disk staging. Unsupported
         // unlink/disk conditions retain the existing <=64MiB memory path.
-        const prepare=async(stage?:ReadinessStage,budget=67108864)=>{
-         const report=await this.prepare(c,s,row.metadata.candidate,id,stage,budget);
+        const prepare=async(stage?:ReadinessStage,budget=67108864,localStage?:NativeLocalPublicationStage)=>{
+         const report=await this.prepare(c,s,row.metadata.candidate,id,stage,budget,undefined,undefined,localStage);
          return { status: report.issues.length ? "BLOCKED" : "READY", etag: etag(row.revision, row.metadata), issues: report.issues, floorRecordings: report.floorRecordings };
         };
         const complete=async(result:Awaited<ReturnType<typeof prepare>>)=>{
@@ -615,7 +621,7 @@ export class Publications {
          if(!(fileOperation instanceof PublicationFileOperation)&&!(fileOperation instanceof NativeLocalPublicationStage))throw new ApiError(409,'PUBLICATION_STAGE_UNAVAILABLE');
          const match=etag(row.revision,row.metadata),stage=await fileOperation.claim(c,s,this.blobs,'readiness',id,match);
          if(fileOperation instanceof NativeLocalPublicationStage)fileOperation.markEffectsPossible();
-         const result=await prepare(stage,fileOperation.budget);
+         const result=await prepare(stage,fileOperation.budget,fileOperation instanceof NativeLocalPublicationStage?fileOperation:undefined);
          await stage.close();await fileOperation.verify(c,s,this.blobs,'readiness',id,match);const final=await complete(result);fileOperation.assertClaimed();return final;
         }
         return await withReadinessStage(prepare);
@@ -725,11 +731,9 @@ export class Publications {
         const load=async(bytes:PublicationBytes):Promise<Buffer>=>{if(Buffer.isBuffer(bytes))return bytes;if(!stage)throw new ApiError(409,'PUBLICATION_STAGE_UNAVAILABLE');return stage.read(bytes);};
         const put=async(key:string,bytes:PublicationBytes)=>{detail?.assertCurrent(s);const loaded=await load(bytes);detail?.assertCurrent(s);fileOperation?.assertClaimed();await this.blobs!.put(key,loaded);detail?.assertCurrent(s);fileOperation?.assertClaimed();};
         const byteHash=(bytes:PublicationBytes)=>{if(Buffer.isBuffer(bytes))return sha256(bytes);if(!stage)throw new ApiError(409,'PUBLICATION_STAGE_UNAVAILABLE');return stage.describe(bytes).sha256;};
-        // Artwork preparation can persist derivative caches before the
-        // publication journal. Keep its earlier fence, including detail mode.
-        if(fileOperation instanceof NativeLocalPublicationStage&&(detail||candidate.artworks.length))
-            fileOperation.markEffectsPossible();
-        detail?.assertCurrent(s);const report = await this.prepare(c, s, candidate, id,stage,fileOperation?.budget??67108864,detail?()=>detail.assertCurrent(s):undefined,detail?.originalImage);detail?.assertCurrent(s);
+        const localStage=fileOperation instanceof NativeLocalPublicationStage?fileOperation:undefined;
+        if(detail)localStage?.markEffectsPossible();
+        detail?.assertCurrent(s);const report = await this.prepare(c, s, candidate, id,stage,fileOperation?.budget??67108864,detail?()=>detail.assertCurrent(s):undefined,detail?.originalImage,localStage);detail?.assertCurrent(s);
         if (report.issues.length)
             throw new ApiError(422, "PUBLICATION_NOT_READY");
         if (!this.blobs)

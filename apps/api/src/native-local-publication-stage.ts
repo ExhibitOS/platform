@@ -40,6 +40,10 @@ export class NativeLocalPublicationStage {
  }
  assertDetailMode(expected:boolean,releaseSelection?:NativeReleaseSelection){if(this.detailMode!==expected||this.releaseSelection!==releaseSelection)throw Error('PUBLICATION_STAGE_BINDING');}
  assertClaimed(){if(!this.claimed||this.closed)throw Error('PUBLICATION_STAGE_STATE');}
+ artworkLimit(){
+  this.assertClaimed();
+  return this.detailMode||this.releaseSelection ? 64 : 128;
+ }
  markEffectsPossible(){this.assertClaimed();this.effectsPossible=true;}
  async verify(c:PoolClient,s:Session,blobs:BlobStore|undefined,kind:'readiness'|'publish',id:string,etag:string,requestId?:string){
   if(c!==this.c||blobs!==this.blobs||!isPublicationFileStore(blobs)||s.id!==this.session.id||s.role!==this.session.role||s.tenantId!==this.session.tenantId||s.userId!==this.session.userId||kind!==this.kind||id!==this.exhibitionId||etag!==this.etag||requestId!==this.requestId)throw Error('PUBLICATION_STAGE_BINDING');await this.context.assertDatabase(c);
