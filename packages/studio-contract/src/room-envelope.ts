@@ -11,6 +11,7 @@ import {assertRoomEnvelopeFrame,close,direction,rigid,roomEnvelopeSide as side,t
 type Room=Exhibition['rooms'][number];
 type Surface=Exhibition['surfaces'][number];
 export const LIGHT_ATTACHMENT_NAMESPACE='org.exhibitos.studio/light-attachments';
+export const LIGHT_ATTACHMENT_LIMITS=Object.freeze({bindings:160,bytes:48*1024});
 export interface LightAttachment {lightId:string;surfaceId:string;anchor:[number,number];gap:number}
 export interface StudioLightAttachments {version:1;lights:LightAttachment[]}
 const same=(a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
@@ -46,7 +47,14 @@ export function validateLightAttachments(candidate:unknown){
  const add=(suffix:string,message:string)=>errors.push({code:'LIGHT_ATTACHMENT_INVALID',path:'/candidate/extensions/org.exhibitos.studio~1light-attachments'+suffix,message});
  if(!object(candidate)||!object(candidate.extensions)||!Object.hasOwn(candidate.extensions,LIGHT_ATTACHMENT_NAMESPACE))return {valid:true,errors};
  const value=candidate.extensions[LIGHT_ATTACHMENT_NAMESPACE];
- if(!object(value)||!exact(value,['version','lights'])||value.version!==1||!Array.isArray(value.lights)||value.lights.length>32||new TextEncoder().encode(JSON.stringify(value)).length>16384){add('','Expected closed version1 with at most32 explicit light attachments');return {valid:false,errors};}
+ if(!object(value)||!exact(value,['version','lights'])||value.version!==1||!Array.isArray(value.lights)){
+  add('','Expected closed version 1 light attachments');return {valid:false,errors};
+ }
+ if(value.lights.length>LIGHT_ATTACHMENT_LIMITS.bindings||
+    new TextEncoder().encode(JSON.stringify(value)).length>LIGHT_ATTACHMENT_LIMITS.bytes){
+  add('',`Maximum ${LIGHT_ATTACHMENT_LIMITS.bindings} attachments and ${LIGHT_ATTACHMENT_LIMITS.bytes/1024} KiB`);
+  return {valid:false,errors};
+ }
  const document=candidate as unknown as Exhibition,seen=new Set<string>();
  value.lights.forEach((entry,i)=>{
   const path='/lights/'+i;

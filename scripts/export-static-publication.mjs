@@ -60,7 +60,7 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
  if(directStage&&detail){({buildNativeDetailPlan:buildDetailPlan}=await import('./native-detail-plan.mjs'));detailDescriptors=structuredClone(detail.descriptors);detailPlan=await buildDetailPlan(publicationId,raw.exhibition,raw.assets,detailDescriptors);if(raw.detailAssets!==undefined&&(await buildDetailPlan(publicationId,raw.exhibition,raw.assets,raw.detailAssets)).detailSetSha256!==detailPlan.detailSetSha256)fail('STATIC_DETAIL_INVENTORY','publication.json');}
  else refuseDetail(raw);
  const [profile,cover,projection]=await (coverCompanion==='reference-demo'?Promise.all([import('../apps/api/dist-public-export/oex-profile.js'),import('../apps/api/dist-public-export/cover-validation.js'),import('../apps/api/dist-public-export/approved-cover-projection.js')]):Promise.all([import('../apps/api/dist/oex-profile.js'),import('../apps/api/dist/cover-validation.js'),import('../apps/api/dist/approved-cover-projection.js')]));
- const {checkPublicOexProfile:checkOexProfile}=profile,{validateCoverImage}=cover,{coverProjectionFromVerifiedSource}=projection;
+ const {validateCoverImage}=cover,{coverProjectionFromVerifiedSource}=projection;
  if(raw.publication?.id!==publicationId||raw.publication?.status!=="published"||!Number.isFinite(Date.parse(raw.publication.publishedAt)))fail("STATIC_NOT_PUBLISHED",publicationId);
  if(revisionHash(raw.exhibition)!==raw.publication.revisionSha256)fail("STATIC_REVISION",publicationId);
  const workspace=raw.exhibition.extensions?.[WORKSPACE_FURNISHING_NAMESPACE];if(!validateWorkspaceFurnishings(raw.exhibition).valid||!publicWorkspaceFurnishingRights(workspace))fail('STATIC_WORKSPACE_FURNISHING_RIGHTS','publication.json');
@@ -77,7 +77,9 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
  const inventory=[...raw.exhibition.artworks.flatMap(a=>a.assets),...raw.exhibition.mediaAssets,...(still?[still]:[]),...furnishingAssets,...workspaceAssets,...materialAssets],byId=new Map();
  for(const asset of inventory){if(!safeStaticPath(asset.path))fail("STATIC_ASSET_PATH",asset.path);const prior=byId.get(asset.id);if(prior&&JSON.stringify(prior)!==JSON.stringify(asset))fail("STATIC_ASSET_ALIAS",asset.path);byId.set(asset.id,asset);}
  const profileExhibition=detailPlan?.entries.length?structuredClone(raw.exhibition):raw.exhibition;if(detailPlan?.entries.length)for(const artwork of profileExhibition.artworks)if(artwork.extensions)delete artwork.extensions[ARTWORK_DETAIL_QUALITY_NAMESPACE];
- checkOexProfile(profileExhibition,!!workspace,!!material);if(!validateExhibition(raw.exhibition,{publicationTime:new Date().toISOString()}).valid)fail("STATIC_DISPLAY_RIGHTS","publication.json");
+ const checkProfile=directStage||roomIndirect||privateEditor||studioDemo||coverCompanion==='reference-demo'
+  ? profile.checkPublicOexProfile : profile.checkStaticViewerPublicationProfile;
+ checkProfile(profileExhibition,!!workspace,!!material);if(!validateExhibition(raw.exhibition,{publicationTime:new Date().toISOString()}).valid)fail("STATIC_DISPLAY_RIGHTS","publication.json");
  // The publication API binds these media grants to the live approval on each read.
  const mediaRights=!privateEditor&&!studioDemo&&raw.exhibition.mediaAssets.length
   ? await (coverCompanion==='reference-demo'?import('../apps/api/dist-public-export/rights.js'):import('../apps/api/dist/rights.js'))

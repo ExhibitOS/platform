@@ -24,7 +24,10 @@ export function isRoomCeilingFillProfile(profile:unknown):profile is RoomCeiling
 }
 export const ROOM_SUPPLEMENTAL_CEILING_FILL_PROFILE='room-supplemental-ceiling-fill-v1' as const;
 export const LIGHT_DETAILS_NAMESPACE='org.exhibitos.studio/light-details';
-export const LIGHT_DETAILS_LIMITS=Object.freeze({bindings:32,bytes:16384,fixtureTriangles:1920,fixtureMeshes:64});
+// Ordinary authoring includes artwork lights, room lights and spare bindings
+// for local variations. Upper framing still owns a separate shader table.
+export const LIGHT_DETAILS_LIMITS=Object.freeze({bindings:160,bytes:96*1024,fixtureTriangles:1920,fixtureMeshes:64});
+export const UPPER_ANGULAR_LIGHT_PROFILE_LIMIT=32;
 export type ExhibitionLight=Exhibition['lights'][number];
 export type LightAim={kind:'rotation'}|{kind:'placement-center'}|{kind:'point';position:AffinePoint};
 export interface LightDetails {
@@ -97,8 +100,13 @@ export function validateStudioLightDetails(candidate:unknown){
   if(!object(candidate)||!object(candidate.extensions)||!Object.hasOwn(candidate.extensions,LIGHT_DETAILS_NAMESPACE))return {valid:true,errors};
   const value=candidate.extensions[LIGHT_DETAILS_NAMESPACE];
   if(!object(value)||!closed(value,['version','lights'])||value.version!==1||!Array.isArray(value.lights)){add('LIGHT_DETAILS_SCHEMA','','Expected closed light details version1');return {valid:false,errors};}
-  if(value.lights.length>32){add('LIGHT_DETAILS_LIMIT','/lights','Maximum32 details bindings');return {valid:false,errors};}
-  try{if(new TextEncoder().encode(JSON.stringify(value)).length>16384){add('LIGHT_DETAILS_LIMIT','','Maximum16KiB light details');return {valid:false,errors};}}catch{add('LIGHT_DETAILS_SCHEMA','','Expected finite JSON');return {valid:false,errors};}
+  if(value.lights.length>LIGHT_DETAILS_LIMITS.bindings){add('LIGHT_DETAILS_LIMIT','/lights',`Maximum ${LIGHT_DETAILS_LIMITS.bindings} detail bindings`);return {valid:false,errors};}
+  try{if(new TextEncoder().encode(JSON.stringify(value)).length>LIGHT_DETAILS_LIMITS.bytes){add('LIGHT_DETAILS_LIMIT','',`Maximum ${LIGHT_DETAILS_LIMITS.bytes/1024} KiB light details`);return {valid:false,errors};}}catch{add('LIGHT_DETAILS_SCHEMA','','Expected finite JSON');return {valid:false,errors};}
+  const angularCount=value.lights.filter(entry=>object(entry)&&Object.hasOwn(entry,'angularProfile')).length;
+  if(angularCount>UPPER_ANGULAR_LIGHT_PROFILE_LIMIT){
+    add('LIGHT_ANGULAR_PROFILE_LIMIT','/lights',`Maximum ${UPPER_ANGULAR_LIGHT_PROFILE_LIMIT} upper framing profiles`);
+    return {valid:false,errors};
+  }
   const lights=Array.isArray(candidate.lights)?candidate.lights.filter(object):[],rooms=Array.isArray(candidate.rooms)?candidate.rooms.filter(object):[],seen=new Set<string>(),baseRooms=new Set<string>(),legacyBaseRooms=new Set<string>(),supplementalRooms=new Map<string,string>();
   value.lights.forEach((entry,i)=>{
     const path='/lights/'+i;

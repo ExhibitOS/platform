@@ -1,22 +1,113 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {afterEach,expect,it,vi} from 'vitest';
-import {mkdtemp,mkdir,readdir,realpath,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,readdir,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:net';
 import type {Pool,PoolClient} from 'pg';
 import {FileBlobStore} from '@exhibitos/storage';
+import {fixtureURL,readOex,type Exhibition} from '@exhibitos/spec';
 import {buildApp} from './app.ts';
 import {Auth,type Session} from './auth.ts';
+import {Cms} from './cms.ts';
 import {Studio,etag} from './studio.ts';
 import {Publications} from './publication.ts';
 import {NativeLocalPublicationStage} from './native-local-publication-stage.ts';
 import {SELECTED_NATIVE_RELEASE} from './native-selected-release.ts';
+import * as viewerVariants from './viewer-variants.ts';
 import type {NativeLocalExportContext} from './native-oex-provenance.ts';
 import {newDraft} from '../../web/src/drafts/example.ts';
 const roots:string[]=[];
 afterEach(async()=>{vi.restoreAllMocks();for(const root of roots.splice(0))await rm(root,{recursive:true,force:true});});
+
+it('qualifies 100 works through ordinary owner readiness and publish while retaining the legacy count', async () => {
+ const root = await realpath(await mkdtemp(join(tmpdir(),'native-publication-artwork-count-')));
+ roots.push(root);
+ const storage = join(root,'blobs');
+ await mkdir(storage,{mode:0o700});
+ const blobs = new FileBlobStore(storage);
+ const source = await readOex(await readFile(fixtureURL('oex/v1/examples/synthetic-media.oex')));
+ const example = source.exhibition.artworks.find(artwork=>artwork.artworkType==='sculpture')!;
+ const model = source.files.get(source.manifest.assets.find(asset=>asset.id===example.primaryAssetId)!.path)!;
+ const session = {id:randomUUID(),tenantId:randomUUID(),userId:randomUUID(),role:'admin',expiresAt:'2099-01-01T00:00:00Z'} as Session;
+ const artworks = Array.from({length:129},(_,index)=>{
+  const artwork = structuredClone(example);
+  artwork.id = randomUUID();
+  artwork.revisionId = randomUUID();
+  artwork.primaryAssetId = randomUUID();
+  artwork.assets = [{...artwork.assets[0]!,id:artwork.primaryAssetId,path:`synthetic/${index}.glb`}];
+  artwork.extensions = {...artwork.extensions,'org.exhibitos.studio/cms':{tenantId:session.tenantId,artworkId:artwork.id,revision:artwork.revision}};
+  return artwork;
+ });
+ const draft = newDraft();
+ const otherSession = {...session,userId:randomUUID()};
+ let currentSession = session;
+ const originals = new Map(artworks.map(artwork=>[artwork.id,artwork]));
+ const publishedAssets: Array<Record<string,unknown>> = [];
+ let published: Exhibition|undefined;
+ const query = vi.fn(async(sql:string,args:unknown[] = [])=>{
+  if(sql.startsWith('INSERT INTO studio_publications')) published = args[5] as Exhibition;
+  if(sql.startsWith('INSERT INTO publication_assets')){
+   const [, , id, artworkId, artworkRevision, sourceAssetId, sourceSha256, objectKey, sha256, bytes, mime] = args;
+   const artwork = originals.get(String(artworkId))!;
+   const primary = artwork.assets[0]!;
+   publishedAssets.push({
+    id,mime,artwork_id:artworkId,artwork_revision:artworkRevision,source_asset_id:sourceAssetId,
+    source_sha256:sourceSha256,object_key:objectKey,sha256,bytes,asset_state:'approved',
+    source_artwork_id:artworkId,current_source_sha256:primary.sha256,current_source_mime:primary.mime,
+    current_source_bytes:primary.bytes,source_approval:{asset:primary},current_rights:artwork.rights,
+    current_metadata:{title:'Synthetic',description:'',dimensions:{width:1,height:1,unit:'m'},rights:artwork.rights,
+     provenance:{source:'synthetic',sourceUnits:'m',scaleApplied:true,notes:''}},
+   });
+  }
+  if(sql.startsWith('SELECT pa.*')) return {rows:publishedAssets};
+  return {rowCount:sql.startsWith('SELECT 1 FROM tenants')?1:0,rows:[]};
+ });
+ const client = {query} as unknown as PoolClient;
+ const context = {workspaceId:randomUUID(),tenantId:session.tenantId,principalId:session.userId,
+  assertDatabase:async()=>{}} as NativeLocalExportContext;
+ vi.spyOn(Auth.prototype,'request').mockImplementation(async(_token,_tenant,_csrf,_mutate,work)=>work(client,currentSession));
+ vi.spyOn(Studio.prototype,'access').mockResolvedValue({revision:1,metadata:draft} as never);
+ const approval = vi.spyOn(Cms.prototype,'studioArtwork').mockImplementation(async(_client,_session,id)=>({artwork:originals.get(id)!,previewUrl:''}));
+ vi.spyOn(Cms.prototype,'display').mockResolvedValue({bytes:Buffer.from(model),mime:'model/gltf-binary',
+  revision:example.revision,watermarked:false,watermarkMode:'none'});
+ vi.spyOn(viewerVariants,'viewerVariants').mockResolvedValue({full:{}});
+ const app = buildApp({pool:{} as Pool,auth:{mode:'local',origin:'http://127.0.0.1:13200',bindHost:'127.0.0.1'},blobs,nativeExportWorkspace:context});
+ const base = `/api/v1/tenants/${session.tenantId}/studio/exhibitions/${draft.exhibitionId}`;
+ const headersFor = (local:boolean)=>({host:'127.0.0.1:13200',origin:'http://127.0.0.1:13200','if-match':etag(1,draft),
+  ...(local?{'x-exhibitos-publication-profile':'bounded-local-v1'}:{})});
+ const ready = (local:boolean)=>app.inject({method:'GET',url:base+'/ready',headers:headersFor(local)});
+ const publish = (local:boolean)=>app.inject({method:'POST',url:base+'/publications',headers:headersFor(local),payload:{requestId:randomUUID()}});
+ try {
+  draft.candidate.artworks = artworks.slice(0,65);
+  expect((await ready(false)).json()).toMatchObject({status:'BLOCKED',issues:[{code:'PUBLICATION_LIMIT',path:'/candidate/artworks'}]});
+  expect((await publish(false)).json()).toMatchObject({code:'PUBLICATION_NOT_READY'});
+  draft.candidate.artworks = artworks;
+  expect((await ready(true)).json()).toMatchObject({status:'BLOCKED',issues:[{code:'PUBLICATION_LIMIT',path:'/candidate/artworks'}]});
+  expect((await publish(true)).json()).toMatchObject({code:'PUBLICATION_NOT_READY'});
+  expect(approval).not.toHaveBeenCalled();
+  draft.candidate.artworks = artworks.slice(0,100);
+  currentSession = otherSession;
+  expect((await ready(true)).statusCode).toBe(403);
+  expect((await publish(true)).statusCode).toBe(403);
+  expect(approval).not.toHaveBeenCalled();
+  currentSession = session;
+  draft.candidate.artworks = artworks.slice(0,128);
+  const boundary = (await ready(true)).json<{status:string;issues:unknown[]}>();
+  expect({status:boundary.status,issues:boundary.issues.slice(0,3)}).toEqual({status:'READY',issues:[]});
+  draft.candidate.artworks = artworks.slice(0,100);
+  expect((await ready(true)).json()).toMatchObject({status:'READY',issues:[]});
+  const result = await publish(true);
+  expect(result.statusCode,result.body).toBe(201);
+  expect(published?.artworks).toHaveLength(100);
+  expect(publishedAssets).toHaveLength(100);
+  const publicationId = result.json().publicationId;
+  const projection = {publication:result.json(),exhibition:published,assets:publishedAssets.map(asset=>({
+   assetId:asset.id,mime:asset.mime,url:`/api/v1/publications/${publicationId}/assets/${asset.id}`}))};
+  expect(Buffer.byteLength(JSON.stringify(projection))).toBeLessThan(1048576);
+ } finally {await app.close();}
+},30000);
 it('waits for selected producer and cleanup after a real client disconnect during shutdown',async()=>{
  const root=await realpath(await mkdtemp(join(tmpdir(),'native-publication-http-')));roots.push(root);const store=join(root,'blobs');await mkdir(store,{mode:0o700});const blobs=new FileBlobStore(store),draft=newDraft(),revision=1,match=etag(revision,draft);
  const session={id:randomUUID(),tenantId:randomUUID(),userId:randomUUID(),role:'admin',expiresAt:'2099-01-01T00:00:00Z'} as Session,c={query:vi.fn(async()=>({rows:[]}))} as unknown as PoolClient,context={workspaceId:randomUUID(),tenantId:session.tenantId,principalId:session.userId,assertDatabase:async()=>{}} as unknown as NativeLocalExportContext;

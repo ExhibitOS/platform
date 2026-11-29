@@ -4,7 +4,7 @@ import {applyGeometryCommand,whiteCubeSurfaces,newDoor} from '../../../apps/web/
 import {newLight,newPlacement,syntheticArtwork,alignPlacement} from '../../../apps/web/src/placement/model';
 import {ensureRoomBaseLight,lightDetailsFor,LIGHT_DETAILS_NAMESPACE,roomBaseLight,validateStudioLightDetails} from './light-details';
 import {artifactPoint} from './artifact-affine';
-import {resizeRoomEnvelope,completeRoomCeiling,setLightAttachment,lightAttachmentPose,validateLightAttachments,lightAttachmentsFor,remapLightAttachments,LIGHT_ATTACHMENT_NAMESPACE} from './room-envelope';
+import {resizeRoomEnvelope,completeRoomCeiling,setLightAttachment,lightAttachmentPose,validateLightAttachments,lightAttachmentsFor,remapLightAttachments,LIGHT_ATTACHMENT_NAMESPACE,LIGHT_ATTACHMENT_LIMITS} from './room-envelope';
 function roomDocument(){
  const doc=newDraft('Bounded room').candidate,room=doc.rooms[0]!;room.dimensions={width:8,height:3.2,depth:6};doc.surfaces=whiteCubeSurfaces(room);
  const light=newLight(room.id);light.transform.position=[0,3,0];doc.lights=[light];doc.extensions={[LIGHT_DETAILS_NAMESPACE]:{version:1,lights:[{lightId:light.id,fixture:'disc',aim:{kind:'rotation'}}]},'org.example/preserved':{version:1,value:'opaque'}};
@@ -84,4 +84,20 @@ it('requires explicit closed attachment identity, preserves pose on detach, and 
  const binding=lightAttachmentsFor(attached)[0]!;expect(lightAttachmentPose(ceiling,binding)).toEqual(attached.lights[0]!.transform);
  const ids=new Map([[light.id.toLowerCase(),crypto.randomUUID()],[ceiling.id.toLowerCase(),crypto.randomUUID()]]),mapped=remapLightAttachments({version:1,lights:[binding]},ids);expect(mapped.lights[0]).toMatchObject({lightId:ids.get(light.id),surfaceId:ids.get(ceiling.id)});expect(()=>remapLightAttachments({version:1,lights:[binding]},new Map())).toThrow('LIGHT_ATTACHMENT_REFERENCE');expect(()=>remapLightAttachments({version:1,lights:[binding]},new Map([[light.id,'not-a-uuid']]))).toThrow('LIGHT_ATTACHMENT_REFERENCE');
  (attached.extensions![LIGHT_ATTACHMENT_NAMESPACE] as unknown as {extra?:boolean}).extra=true;expect(validateLightAttachments(attached).valid).toBe(false);
+});
+
+it('accepts explicit attachment records up to the bounded document count and still rejects overflow',()=>{
+ const doc=roomDocument(),room=doc.rooms[0]!,surface=doc.surfaces.find(row=>row.type==='ceiling')!;
+ const lights=Array.from({length:LIGHT_ATTACHMENT_LIMITS.bindings},(_,i)=>({
+  lightId:crypto.randomUUID(),surfaceId:surface.id,anchor:[(i%13-6)*.2,0] as [number,number],gap:.2,
+ }));
+ doc.lights=lights.map(row=>({...newLight(room.id),id:row.lightId,transform:lightAttachmentPose(surface,row)}));
+ doc.extensions![LIGHT_ATTACHMENT_NAMESPACE]={version:1,lights};
+ expect(validateLightAttachments(doc).valid).toBe(true);
+ const overflow=structuredClone(doc);
+ overflow.extensions![LIGHT_ATTACHMENT_NAMESPACE]={version:1,lights:[...lights,lights[0]!]};
+ expect(validateLightAttachments(overflow).errors[0]?.message).toContain(`Maximum ${LIGHT_ATTACHMENT_LIMITS.bindings}`);
+ const oversized=structuredClone(doc);
+ oversized.extensions![LIGHT_ATTACHMENT_NAMESPACE]={version:1,lights:[{...lights[0],surfaceId:'가'.repeat(LIGHT_ATTACHMENT_LIMITS.bytes)}]};
+ expect(validateLightAttachments(oversized).errors[0]?.message).toContain(`${LIGHT_ATTACHMENT_LIMITS.bytes/1024} KiB`);
 });

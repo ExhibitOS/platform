@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {randomUUID} from 'node:crypto';
 import {sha256} from '@exhibitos/storage';
+import {validateLifecycle} from '@exhibitos/spec';
 import type {Pool} from 'pg';
 import {expect,it} from 'vitest';
-import {addRoomSupplementalCeilingFill,applyFurnishingCommand,ensureOrdinaryRoomBaseLight,furnishingsFor,lightDetailsFor,LIGHT_DETAILS_NAMESPACE,ROOM_CEILING_FILL_PROFILE,setLightDetails,validateFurnishings,validateStudioLightDetails} from '@exhibitos/studio-contract';
+import {addRoomSupplementalCeilingFill,applyFurnishingCommand,ensureOrdinaryRoomBaseLight,furnishingsFor,INSTALLATION_NAMESPACE,lightAttachmentPose,lightAttachmentsFor,lightDetailsFor,lightKelvinLinear,LIGHT_ATTACHMENT_NAMESPACE,LIGHT_DETAILS_NAMESPACE,ROOM_CEILING_FILL_PROFILE,setLightDetails,validateArchitecture,validateFurnishings,validateStudioLightDetails} from '@exhibitos/studio-contract';
 import {newDraft} from '../../web/src/drafts/example.ts';
-import {newLight} from '../../web/src/placement/model.ts';
-import {whiteCubeSurfaces} from '../../web/src/geometry/model.ts';
+import {newLight,newPlacement,syntheticArtwork} from '../../web/src/placement/model.ts';
+import {newDoor,newRoom,whiteCubeSurfaces} from '../../web/src/geometry/model.ts';
 import type {NativeFixtureScope} from './native-fixture-proposal.ts';
-import {nativeLightObjectProposal} from './native-light-object-proposal.ts';
+import {nativeLightObjectProposal,type LightObjectCommand} from './native-light-object-proposal.ts';
 import {assertLightFixtureDelta} from './light-fixture-admission.ts';
 import {buildApp} from './app.ts';
 import {etag} from './studio.ts';
@@ -140,3 +141,116 @@ it('creates one built-in or exact installed fixture atomically and preserves the
  await expect(assertLightFixtureDelta(candidate,area)).resolves.toBeUndefined();
  expect(candidate).toEqual(original);
 });
+
+it('proposes, saves and reopens one ordinary draft with ten linked rooms and one aimed spot per artwork',async()=>{
+ const draft=newDraft(),tenantId=randomUUID(),userId=randomUUID(),workspaceId=randomUUID(),csrf='large-scene-csrf',token='a'.repeat(43);
+ let revision=3;
+ const session={id:randomUUID(),user_id:userId,tenant_id:tenantId,role:'admin',csrf_hash:sha256(Buffer.from(csrf)),
+  csrf_token:csrf,expires_at:new Date('2099-01-01T00:00:00Z')};
+ const epoch=randomUUID();
+ const dimensions={width:12,height:4,depth:8};
+ const rooms=Array.from({length:10},(_,i)=>newRoom(`Room ${i+1}`,dimensions,{
+  position:[i*12,0,0],rotation:[0,0,0,1],scale:[1,1,1],
+ }));
+ const groups=rooms.map(whiteCubeSurfaces);
+ draft.candidate.rooms=rooms;
+ draft.candidate.surfaces=groups.flat();
+ for(let i=0;i<rooms.length-1;i++){
+  const east=newDoor(groups[i]![3]!.id,{width:1.2,height:2.4},[0,-.8]);
+  const west=newDoor(groups[i+1]![2]!.id,{width:1.2,height:2.4},[0,-.8]);
+  delete east.exterior;
+  delete west.exterior;
+  draft.candidate.openings.push({...east,connectsToOpeningId:west.id},{...west,connectsToOpeningId:east.id});
+ }
+ const installed=[];
+ const commands:Extract<LightObjectCommand,{type:'add-light-with-fixture'}>[]=[];
+ for(const [roomIndex,room] of rooms.entries()){
+  draft.candidate=ensureOrdinaryRoomBaseLight(draft.candidate,room.id,randomUUID(),ROOM_CEILING_FILL_PROFILE);
+  const workCount=roomIndex===0?19:9;
+  for(let i=0;i<workCount;i++){
+   const artwork=syntheticArtwork(commands.length<60?'image':'sculpture');
+   const placement=newPlacement(artwork,room.id);
+   const x=(i%5-2)*1.7,z=(Math.floor(i/5)-1.5)*1.6;
+   placement.transform.position=[x,artwork.artworkType==='image'?1.3:.55,z];
+   installed.push(artwork.artworkType==='image'
+    ? {placementId:placement.id,frame:{kind:'flat',borderWidth:.04,thickness:.02,depth:0,gap:0,
+      matWidth:0,matColor:'#ffffff',material:{preset:'wood',color:'#794f2d',roughness:.65,metalness:0}}}
+    : {placementId:placement.id,pedestal:{kind:'box',position:[x,.025,z],yaw:0,dimensions:{width:1.1,depth:1.1,height:.05},
+      material:{preset:'paint',color:'#dedede',roughness:.7,metalness:0}}});
+   draft.candidate.artworks.push(artwork);
+   draft.candidate.placements.push(placement);
+   draft.candidate.accessibility.artworkDescriptions.push({placementId:placement.id,text:artwork.metadata.title});
+   const {id,...light}=newLight(room.id,'spot');
+   const attachment={surfaceId:groups[roomIndex]![5]!.id,anchor:[x,-z+.25] as [number,number],gap:.45};
+   light.transform=lightAttachmentPose(groups[roomIndex]![5]!,{...attachment,lightId:id});
+   light.targetPlacementId=placement.id;
+   light.color=lightKelvinLinear(3500);
+   light.castsShadow=true;
+   commands.push({type:'add-light-with-fixture',light,attachment,
+    settings:{fixture:'spot-can',aim:{kind:'placement-center'},range:12,penumbra:.25,temperatureKelvin:3500}});
+  }
+ }
+ draft.candidate.extensions={...draft.candidate.extensions,[INSTALLATION_NAMESPACE]:{version:1,placements:installed}};
+ // Start with a saved head that already has 99 validated bindings.
+ const details=lightDetailsFor(draft.candidate),attachments=lightAttachmentsFor(draft.candidate);
+ for(const {light,settings,attachment} of commands.slice(0,-1)){
+  const lightId=randomUUID();
+  draft.candidate.lights.push({...light,id:lightId});
+  details.push({...settings,lightId});
+  if(attachment)attachments.push({...attachment,lightId});
+ }
+ draft.candidate.extensions={...draft.candidate.extensions,
+  [LIGHT_DETAILS_NAMESPACE]:{version:1,lights:details} as unknown as NonNullable<typeof draft.candidate.extensions>[string],
+  [LIGHT_ATTACHMENT_NAMESPACE]:{version:1,lights:attachments} as unknown as NonNullable<typeof draft.candidate.extensions>[string],
+ };
+
+ const lifecycle=validateLifecycle(draft);
+ expect(lifecycle.valid,JSON.stringify(lifecycle.errors.slice(0,4))).toBe(true);
+ const architecture=validateArchitecture(draft.candidate);
+ expect(architecture.valid,JSON.stringify(architecture.errors.slice(0,4))).toBe(true);
+ let saved=structuredClone(draft),puts=0;
+ const client={query:async(sql:string,args?:unknown[])=>{
+  if(sql.includes('SELECT s.*,m.role'))return {rows:[session],rowCount:1};
+  if(sql.startsWith('SELECT id,revision,metadata,studio_owner_user_id FROM exhibitions'))
+   return {rows:[{id:draft.exhibitionId,revision,metadata:structuredClone(saved),studio_owner_user_id:userId}],rowCount:1};
+  if(sql.startsWith('UPDATE exhibitions SET metadata=')){
+   saved=structuredClone(args![2]) as typeof draft;
+   revision=args![3] as number;
+   puts++;
+  }
+  return {rows:[],rowCount:0};
+ },release:()=>{}};
+ const owner={tenantId,principalId:userId,workspaceId,assertDatabase:async()=>{},assertRecord:async()=>{}} as never;
+ const auth={mode:'local' as const,origin:'http://127.0.0.1:13200',bindHost:'127.0.0.1'};
+ const app=buildApp({pool:{connect:async()=>client} as unknown as Pool,auth,nativeOexWorkspace:owner,
+  nativeBoundedEditing:true,runtimeAvailable:()=>true});
+ const url=`/api/v1/tenants/${tenantId}/studio/exhibitions/${draft.exhibitionId}`;
+ const oldHead=etag(revision,saved);
+ const headers={host:'127.0.0.1:13200',origin:auth.origin,cookie:`exhibitos_local_session=${token}`,
+  'x-csrf-token':csrf,'if-match':oldHead};
+ try{
+  const proposal=await app.inject({method:'POST',url:url+'/native-authoring-proposal',headers,payload:{
+   expectedRevision:revision,request:{...commands.at(-1),version:1,epoch,sequence:100,tenantId,
+    principalId:userId,requestId:randomUUID()},
+  }});
+  expect(proposal.statusCode,proposal.body).toBe(200);
+  expect(puts).toBe(0);
+  const {candidate}=proposal.json<{candidate:typeof draft.candidate}>();
+  expect(lightDetailsFor(candidate)).toHaveLength(110);
+  expect(lightAttachmentsFor(candidate)).toHaveLength(100);
+  expect(candidate.lights.flatMap(light=>light.targetPlacementId?[light.targetPlacementId]:[]))
+   .toEqual(candidate.placements.map(placement=>placement.id));
+  const payload={draft:{...draft,candidate},requestId:randomUUID()};
+  expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThan(1024*1024);
+  const save=await app.inject({method:'PUT',url,headers,payload});
+  expect(save.statusCode,save.body).toBe(200);
+  expect(puts).toBe(1);
+  const reopened=await app.inject({method:'GET',url,headers});
+  expect(reopened.statusCode,reopened.body).toBe(200);
+  expect(reopened.headers.etag).toBe(save.headers.etag);
+  expect(reopened.json().draft.candidate).toEqual(candidate);
+  const stale=await app.inject({method:'PUT',url,headers,payload:{...payload,requestId:randomUUID()}});
+  expect(stale.statusCode).toBe(412);
+  expect(puts).toBe(1);
+ }finally{await app.close();}
+},20000);

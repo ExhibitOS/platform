@@ -43,6 +43,60 @@ test('public export cover validation runs its own worker and rejects corrupted P
  await assert.rejects(validateCoverImage(corrupted),/FORMAT_REJECTED/);
 });
 async function setup(t){const directory=await mkdtemp(join(tmpdir(),"exhibitos-static-export-test-"));t.after(()=>rm(directory,{recursive:true,force:true}));const runtime=join(directory,"runtime");await mkdir(runtime);await writeFile(join(runtime,"static.html"),'<html><head><meta name="exhibitos-static-index" content="STATIC_INDEX_SHA256"></head><body><div id="root"></div></body></html>');const fixture=await staticFixture(),options={origin:"http://127.0.0.1:3000",publicationId:fixture.id,runtimeRoot:runtime,output:join(directory,"output"),fetcher:fixture.fetcher};return {directory,runtime,fixture,options};}
+test('exports a verified ordinary 100-work projection and preserves revision, rights and byte limits', async t => {
+ const {directory,fixture,options}=await setup(t);
+ const {raw,decoded,id}=fixture;
+ const example=raw.exhibition.artworks.find(artwork=>artwork.artworkType==='sculpture');
+ const primary=example.assets.find(asset=>asset.id===example.primaryAssetId);
+ const bytes=decoded.files.get(decoded.manifest.assets.find(asset=>asset.id===primary.id).path);
+ const artworks=Array.from({length:129},(_,index)=>{
+  const assetId=randomUUID();
+  return {...structuredClone(example),id:randomUUID(),revisionId:randomUUID(),primaryAssetId:assetId,
+   assets:[{...primary,id:assetId,path:`synthetic/${index}.glb`}]};
+ });
+ raw.exhibition.placements=[];
+ raw.exhibition.accessibility.artworkDescriptions=[];
+ raw.exhibition.mediaAssets=[];
+ raw.exhibition.audioZones=[];
+ raw.exhibition.annotations=[];
+ raw.exhibition.scripts=[];
+ const publicationPath=`/api/v1/publications/${id}`;
+ const setRoster=count=>{
+  raw.exhibition.artworks=artworks.slice(0,count);
+  raw.assets=raw.exhibition.artworks.map(({primaryAssetId:assetId})=>({assetId,mime:primary.mime,url:`${publicationPath}/assets/${assetId}`}));
+  raw.publication.revisionSha256=revisionHash(raw.exhibition);
+ };
+ const fetcher=async url=>{
+  if(url.pathname===publicationPath)return Response.json(raw);
+  if(raw.assets.some(asset=>asset.url===url.pathname))return new Response(bytes,{headers:{
+   'content-type':primary.mime,'x-exhibitos-publication-revision':raw.publication.revisionSha256,
+  }});
+  return new Response(null,{status:404});
+ };
+ const run=(name,overrides={})=>exportStaticPublication({...options,fetcher,output:join(directory,name),...overrides});
+ setRoster(100);
+ const result=await run('ordinary');
+ const index=JSON.parse(await readFile(join(result.output,'static-publication-index.json'),'utf8'));
+ const output=await readFile(join(result.output,index.publication.path));
+ assert.equal(sha(output),index.publication.sha256);
+ assert.ok(output.length<1048576);
+ assert.equal(JSON.parse(output).exhibition.artworks.length,100);
+ assert.equal(Object.keys(index.assets).length,100);
+ assert.equal(result.revisionSha256,raw.publication.revisionSha256);
+ await assert.rejects(run('legacy-private',{privateEditor:true}),/OEX_PROFILE_INVALID/);
+ raw.publication.revisionSha256='0'.repeat(64);
+ await assert.rejects(run('wrong-revision'),/STATIC_REVISION/);
+ setRoster(100);
+ const rights=raw.exhibition.artworks[0].rights;
+ raw.exhibition.artworks[0].rights={...rights,permissions:{...rights.permissions,display:false}};
+ raw.publication.revisionSha256=revisionHash(raw.exhibition);
+ await assert.rejects(run('denied-rights'),/STATIC_DISPLAY_RIGHTS|STATIC_.*RIGHTS|OEX_PROFILE_INVALID/);
+ raw.exhibition.artworks[0].rights=rights;
+ setRoster(129);
+ await assert.rejects(run('too-many'),/OEX_PROFILE_INVALID/);
+ setRoster(100);
+ await assert.rejects(run('too-large',{fetcher:async()=>new Response(Buffer.alloc(1048577))}),/STATIC_FILE_TOO_LARGE/);
+});
 test('private ordinary export seals a ceiling-reflected room tile and rejects unbound emitters', async t => {
  const { directory, fixture, options } = await setup(t);
  const exhibition = fixture.raw.exhibition;

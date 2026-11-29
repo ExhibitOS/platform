@@ -6,7 +6,7 @@ import {join,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {packageNativeRuntime,copyFreshOexValidationFiles,copyNormalOexSelectedFile,writeNormalOexCapability,nativePackageExcludedFiles} from './package-native-runtime.mjs';
+import {packageNativeRuntime,copyFreshOexValidationFiles,copyNormalOexSelectedFile,writeNormalOexCapability,nativePackageExcludedFiles,verifyOrdinaryStudioContract} from './package-native-runtime.mjs';
 import {WORKSPACE_MATERIAL_CAPABILITY,WORKSPACE_IMPORT_CAPABILITY,WORKSPACE_FURNISHING_CAPABILITY,WORKSPACE_FURNISHING_WRITER_CAPABILITY,WORKSPACE_FURNISHING_PUBLICATION_CAPABILITY,hasWorkspaceFurnishingPublicationCapability,hasWorkspaceMaterialCapability,hasWorkspaceFurnishingCapability,hasWorkspaceFurnishingWriterCapability,verifyWorkspaceMaterialMigrations} from './native-oex-normal-catalog.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const spec='vendor/exhibitos-spec-0.1.0-draft.35.tgz',migration='database/fresh-oex-test/026_oex_bounded.sql',normal='database/native-oex-normal/026_oex_file_profile.sql',provenance='database/native-oex-normal/027_oex_exhibition_provenance.sql',material='database/native-oex-normal/028_oex_material_catalogue.sql',floor='database/native-oex-normal/029_oex_quiet_oak_floor.sql',concrete='database/native-oex-normal/030_oex_concrete_surface.sql';
@@ -65,6 +65,113 @@ test('qualified room indirect admits only the exact draft.40 lockfile and archiv
  await writeFile(join(f.source,current),archive);
  await assert.rejects(copyFreshOexValidationFiles(f.source,altered,f.tracked,false,true,true,true),/NATIVE_PACKAGE_SOURCE_INVALID/);
 });
+test('Catalog057 ordinary authoring copies only the reviewed draft.41 lock and archive',async t=>{
+ const f=await fixture();
+ t.after(()=>rm(f.temp,{recursive:true,force:true}));
+ const path='vendor/exhibitos-spec-0.1.0-draft.41.tgz',resolved=`file:${path}`;
+ const archive=await readFile(join(root,path));
+ const lockPath=join(f.source,'package-lock.json');
+ const artifact={
+  version:'0.1.0-draft.41',resolved,
+  integrity:'sha512-'+createHash('sha512').update(archive).digest('base64'),
+ };
+ const lock=(dependency=resolved,installed=artifact)=>writeFile(lockPath,JSON.stringify({packages:{
+  '':{dependencies:{'@exhibitos/spec':dependency}},'node_modules/@exhibitos/spec':installed,
+ }}));
+ const copy=(fresh=false,required=true,current=true,indirect=false)=>copyFreshOexValidationFiles(
+  f.source,f.output,f.tracked,fresh,required,current,indirect,true,
+ );
+ await assert.rejects(packageNativeRuntime(f.output,{catalog057OrdinaryAuthoring:true}),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(),/NATIVE_PACKAGE_SOURCE_INVALID/);
+ await lock(resolved,{...artifact,integrity:'different'});
+ await assert.rejects(copy(),/NATIVE_PACKAGE_SOURCE_INVALID/);
+ await lock();
+ await writeFile(join(f.source,path),archive);
+ await assert.rejects(copy(true),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false,false),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false,true,true,true),/NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copyFreshOexValidationFiles(f.source,f.output,f.tracked,false,true,true),/NATIVE_PACKAGE_SOURCE_INVALID/);
+ await copy();
+ assert.deepEqual(await readFile(join(f.output,path)),archive);
+ await assert.rejects(readFile(join(f.output,migration)),{code:'ENOENT'});
+ const changed=Buffer.from(archive);
+ changed[0]^=1;
+ await writeFile(join(f.source,path),changed);
+ await assert.rejects(copy(),/NATIVE_PACKAGE_SOURCE_INVALID/);
+});
+
+test('ordinary selected-028 requires the exact draft.41 lock and existing normal inventory', async t => {
+ const f = await fixture();
+ t.after(() => rm(f.temp, {recursive:true, force:true}));
+ const path = 'vendor/exhibitos-spec-0.1.0-draft.41.tgz';
+ const lockPath = join(f.source, 'package-lock.json');
+ const archive = await readFile(join(root, path));
+ const lock = await readFile(join(root, 'package-lock.json'));
+ const copy = (fresh=false, required=true, indirect=false, catalog057=false) => copyFreshOexValidationFiles(
+  f.source, f.output, f.tracked, fresh, required, true, indirect, catalog057, true,
+ );
+ await writeFile(join(f.source, path), archive);
+ await assert.rejects(copy(), /NATIVE_PACKAGE_SOURCE_INVALID/); // Legacy draft.35 selector.
+ await writeFile(lockPath, Buffer.concat([lock, Buffer.from(' ')]));
+ await assert.rejects(copy(), /NATIVE_PACKAGE_SOURCE_INVALID/);
+ await writeFile(lockPath, lock);
+ await assert.rejects(copy(true), /NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false, false), /NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false, true, true), /NATIVE_PACKAGE_INPUT_INVALID/);
+ await assert.rejects(copy(false, true, false, true), /NATIVE_PACKAGE_INPUT_INVALID/);
+ await copy();
+ assert.deepEqual(await readFile(join(f.output, path)), archive);
+ await assert.rejects(readFile(join(f.output, spec)), {code:'ENOENT'});
+ await copyNormalOexSelectedFile(f.source, f.output, f.tracked, true);
+ await mkdir(join(f.output, 'scripts'));
+ await writeNormalOexCapability(f.output, true);
+ const marker = await readFile(join(f.output, 'scripts/native-normal-oex-028-capability-v4.json'));
+ assert.equal(createHash('sha256').update(marker).digest('hex'), '9ffbff5c770be6c70e5bbffd4183006003ed73dabb807e18f496a19af94a58b4');
+ const excluded = nativePackageExcludedFiles(false, true, false, false, true);
+ for (const file of [normal, provenance, material, floor, concrete]) {
+  assert.ok(!excluded.has(file), file);
+  assert.deepEqual(await readFile(join(f.output, file)), await readFile(join(f.source, file)));
+ }
+ for (const file of [migration, intake, workspaceOex, 'database/native-oex-current-workspace-rail/053_oex_current_workspace_rail.sql']) {
+  assert.ok(excluded.has(file), file);
+  await assert.rejects(readFile(join(f.output, file)), {code:'ENOENT'});
+ }
+ const changedArchive = Buffer.from(archive);
+ changedArchive[0] ^= 1;
+ await writeFile(join(f.source, path), changedArchive);
+ await assert.rejects(copy(), /NATIVE_PACKAGE_SOURCE_INVALID/);
+});
+
+test('ordinary selected-028 package rejects conflicting runtime modes before sourcing inputs', async () => {
+ const options = {normalOex028LocalValidation:true, normalOexSelected:true};
+ for (const conflict of [
+  {normalOex028LocalValidation:'true'}, {normalOexSelected:false},
+  {catalog057OrdinaryAuthoring:true}, {defaultCatalogueBaseline:null},
+  {freshOexValidation:true}, {qualifiedRoomIndirectViewerReceipt:null},
+  {privateStaticEditor:true}, {privateWheatQualification:null},
+  {workspaceMaterialSelected:true}, {workspaceImportSelected:true}, {workspaceFurnishingSelected:true},
+  {benchAfterTerminalSelected:true}, {hayesPreopenTerminalSelected:true},
+ ]) {
+  await assert.rejects(packageNativeRuntime('/synthetic-unused', {...options, ...conflict}), /NATIVE_PACKAGE_INPUT_INVALID/);
+ }
+});
+
+test('ordinary Studio Contract admission rejects a matching but unqualified inventory', async t => {
+ const f = await fixture();
+ t.after(() => rm(f.temp, {recursive:true, force:true}));
+ const dist = join(f.source, 'packages/studio-contract/dist');
+ const bytes = Buffer.from('unqualified contract');
+ await mkdir(dist, {recursive:true});
+ await writeFile(join(dist, 'index.js'), bytes);
+ const manifest = join(f.temp, 'studio-contract-inventory.json');
+ await writeFile(manifest, JSON.stringify([{
+  path:'index.js', bytes:bytes.length, sha256:createHash('sha256').update(bytes).digest('hex'),
+ }]) + '\n');
+ for (const options of [{}, {catalog057OrdinaryAuthoring:true}, {normalOex028LocalValidation:true}]) {
+  await assert.rejects(verifyOrdinaryStudioContract(f.source, manifest, options), /NATIVE_PACKAGE_STUDIO_CONTRACT_INVALID/);
+ }
+});
+
 test('includes locked spec in both modes and test migration only when explicitly requested',async()=>{
  const f=await fixture();try{
   await copyFreshOexValidationFiles(f.source,f.output,f.tracked,false);assert.deepEqual(await readFile(join(f.output,spec)),await readFile(join(f.source,spec)));await assert.rejects(readFile(join(f.output,migration)),{code:'ENOENT'});

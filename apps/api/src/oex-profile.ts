@@ -15,19 +15,37 @@ import {validRights} from './rights.ts';
 import {qualifyDemoDisplay} from './demo-display-policy.ts';
 import {MAX_UPLOAD} from './upload-limits.ts';
 const CMS='org.exhibitos.studio/cms';
+const PORTABLE_ARTWORK_LIMIT=64;
+const BOUNDED_FILE_ARTWORK_LIMIT=128;
+const STATIC_VIEWER_ARTWORK_LIMIT=128;
 const LEGAL_NOTICES={'org.exhibitos/apache-license':'Apache-2.0','org.exhibitos/cc0-license':'CC0-1.0'} as const;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 /** Public projections never opt into private CMS or workspace bindings. */
-export function checkPublicOexProfile(e:Exhibition,workspaceFurnishingOutput=false,workspaceMaterialOutput=false){if(workspaceFurnishingOutput&&(!validateWorkspaceFurnishings(e).valid||((e.extensions?.[STUDIO_WORKSPACE_FURNISHING_NAMESPACE] as unknown as WorkspaceFurnishings|undefined)?.furnishings??[]).some(item=>!validRights(item.rights))))throw new ApiError(422,'OEX_PROFILE_INVALID');if(workspaceMaterialOutput)workspaceMaterialOutputInventory(e);return checkPortableOexProfile(e,false,undefined,workspaceMaterialOutput,workspaceFurnishingOutput);}
+export function checkPublicOexProfile(e:Exhibition,workspaceFurnishingOutput=false,workspaceMaterialOutput=false){
+ return checkPublicProjection(e,workspaceFurnishingOutput,workspaceMaterialOutput,PORTABLE_ARTWORK_LIMIT);
+}
+/** Ordinary view-only export calls this after verifying the issued publication revision. */
+export function checkStaticViewerPublicationProfile(e:Exhibition,workspaceFurnishingOutput=false,workspaceMaterialOutput=false){
+ return checkPublicProjection(e,workspaceFurnishingOutput,workspaceMaterialOutput,STATIC_VIEWER_ARTWORK_LIMIT);
+}
+function checkPublicProjection(e:Exhibition,workspaceFurnishingOutput:boolean,workspaceMaterialOutput:boolean,artworkLimit:number){
+ if(workspaceFurnishingOutput&&(!validateWorkspaceFurnishings(e).valid||((e.extensions?.[STUDIO_WORKSPACE_FURNISHING_NAMESPACE] as unknown as WorkspaceFurnishings|undefined)?.furnishings??[]).some(item=>!validRights(item.rights))))throw new ApiError(422,'OEX_PROFILE_INVALID');
+ if(workspaceMaterialOutput)workspaceMaterialOutputInventory(e);
+ return validatePortableOexProfile(e,false,undefined,workspaceMaterialOutput,workspaceFurnishingOutput,artworkLimit);
+}
 /** Known platform namespaces are validated, never executable. Unknown nested namespaces fail closed. */
 export function checkPortableOexProfile(e:Exhibition,privateBindings=false,archiveProfile?:'bounded-file-v1',workspaceOutput=false,workspaceFurnishingOutput=false){
+ const artworkLimit=archiveProfile==='bounded-file-v1'?BOUNDED_FILE_ARTWORK_LIMIT:PORTABLE_ARTWORK_LIMIT;
+ return validatePortableOexProfile(e,privateBindings,archiveProfile,workspaceOutput,workspaceFurnishingOutput,artworkLimit);
+}
+function validatePortableOexProfile(e:Exhibition,privateBindings:boolean,archiveProfile:'bounded-file-v1'|undefined,workspaceOutput:boolean,workspaceFurnishingOutput:boolean,artworkLimit:number){
  for(const[namespace,licenseId]of Object.entries(LEGAL_NOTICES))if(e.extensions&&Object.hasOwn(e.extensions,namespace)){
   const notice=e.extensions[namespace];
   if(!object(notice)||Object.keys(notice).length!==3||!['scope','licenseId','text'].every(k=>Object.hasOwn(notice,k))||notice.licenseId!==licenseId||typeof notice.scope!=='string'||notice.scope.length<1||notice.scope.length>512||!notice.scope.trim()||typeof notice.text!=='string'||notice.text.length<1||notice.text.length>32768||!notice.text.trim())throw new ApiError(422,'OEX_LEGAL_NOTICE_INVALID');
  }
 
 
- if(!validateViewerBudgetPolicy(e).valid||!validateFurnishings(e).valid||!validateFurnishingWalkingCollision(e).valid||e.artworks.length>64||e.mediaAssets.length>32||!validateExhibition(e,{archiveProfile}).valid||!validateArchitecture(e,true).valid||!validateStudioMaterials(e).valid||!validateStudioPresentation(e).valid||!validateStudioLightDetails(e).valid||!validateLightAttachments(e).valid||!validateArchitecturalFinishes(e).valid || !validateStudioPlaques(e).valid || !validateStudioBenches(e).valid||!validateStudioInstallation(e).valid||!validateStudioFloors(e).valid||!validateViewerEntrance(e).valid||!validateSpatialProfile(e).valid||!validateViewerCuration(e).valid||!validateViewingPlan(e).valid||!validateViewerExperience(e).valid||e.artworks.some(a=>!validateArtworkGpuModel(a).valid||!validateViewerLod(a).valid||!validateArtworkDetails(a).valid||!validateArtworkDisplayPolicy(a).valid||!validateArtworkThumbnail(a).valid))throw new ApiError(422,'OEX_PROFILE_INVALID');
+ if(!validateViewerBudgetPolicy(e).valid||!validateFurnishings(e).valid||!validateFurnishingWalkingCollision(e).valid||e.artworks.length>artworkLimit||e.mediaAssets.length>32||!validateExhibition(e,{archiveProfile}).valid||!validateArchitecture(e,true).valid||!validateStudioMaterials(e).valid||!validateStudioPresentation(e).valid||!validateStudioLightDetails(e).valid||!validateLightAttachments(e).valid||!validateArchitecturalFinishes(e).valid || !validateStudioPlaques(e).valid || !validateStudioBenches(e).valid||!validateStudioInstallation(e).valid||!validateStudioFloors(e).valid||!validateViewerEntrance(e).valid||!validateSpatialProfile(e).valid||!validateViewerCuration(e).valid||!validateViewingPlan(e).valid||!validateViewerExperience(e).valid||e.artworks.some(a=>!validateArtworkGpuModel(a).valid||!validateViewerLod(a).valid||!validateArtworkDetails(a).valid||!validateArtworkDisplayPolicy(a).valid||!validateArtworkThumbnail(a).valid))throw new ApiError(422,'OEX_PROFILE_INVALID');
  const scan=(v:unknown,scope:'exhibition'|'artwork'|'nested')=>{
   if(Array.isArray(v)){for(const x of v)scan(x,'nested');return;}
   if(!object(v))return;

@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
 import {validateLifecycle,type Exhibition} from '@exhibitos/spec';
-import {ensureRoomBaseLight,LIGHT_DETAILS_NAMESPACE,lightDetailsFor,validateStudioLightDetails,type ExhibitionLight,type LightDetails} from '@exhibitos/studio-contract';
+import {ensureRoomBaseLight,LIGHT_DETAILS_LIMITS,LIGHT_DETAILS_NAMESPACE,lightDetailsFor,validateStudioLightDetails,type ExhibitionLight,type LightDetails} from '@exhibitos/studio-contract';
 import {newDraft} from '../../web/src/drafts/example.ts';
 import {nativeSceneProposal} from './native-scene-proposal.ts';
 
@@ -27,7 +27,7 @@ it('retains unique room base, stable-ID, binding limit and closed details valida
  expect(()=>nativeSceneProposal(withBase,{type:'add-light',light:light(roomId),settings})).toThrow('LIGHT_DETAILS_INVALID');
  expect(()=>nativeSceneProposal(withBase,{type:'add-light',light:{...created,id:created.id.toUpperCase()},settings})).toThrow('LIGHT_ALREADY_EXISTS');
  const full=structuredClone(source);
- full.lights=Array.from({length:32},()=>light(roomId));
+ full.lights=Array.from({length:LIGHT_DETAILS_LIMITS.bindings},()=>light(roomId));
  full.extensions={...full.extensions,[LIGHT_DETAILS_NAMESPACE]:{version:1,lights:full.lights.map(row=>({lightId:row.id,fixture:'none'}))} as unknown as NonNullable<Exhibition['extensions']>[string]};
  expect(validateStudioLightDetails(full).valid).toBe(true);
  expect(()=>nativeSceneProposal(full,{type:'add-light',light:light(roomId),settings})).toThrow('LIGHT_DETAILS_INVALID');
