@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createRoot} from 'react-dom/client';
+import {classifyStaticSpotCoverage,freezeCanonical,type StaticSpotGeometryPolicy} from '@exhibitos/studio-contract';
 import {GeometryPreview} from './GeometryPreview';
 import {loadStaticPublication,verifiedStaticShadowPublication} from './static-publication-source';
 import {selectedExhibitionViewerBudget} from './viewer/exhibition-budget';
@@ -10,12 +11,11 @@ import {openPrivateStaticShadowCompanions} from './viewer/private-static-shadow-
 
 type Document=Parameters<typeof verifiedStaticShadowPublication>[1];
 type Realization=Parameters<typeof createStaticShadowRealization<Document>>;
-type ReadMountedRoles=ReturnType<typeof createStaticShadowRealization<Document>>['read'];
-type DepthPlan=Omit<MountedStaticShadowDepthRequest,'signal'|'current'|'consume'|'started'|'settled'|'sourceFor'>&{
-  sourceFor:(key:string,readMountedRoles:ReadMountedRoles)=>ReturnType<MountedStaticShadowDepthRequest['sourceFor']>;
+type DepthPlan=Omit<MountedStaticShadowDepthRequest,'signal'|'current'|'consume'|'started'|'settled'|'sourceFor'|'classify'>&{
+  geometryPolicy:StaticSpotGeometryPolicy;
 };
 
-type ShadowCapturePlan=Readonly<{
+export type ShadowCapturePlan=Readonly<{
   baseManifestSha256:string;
   roles:Realization[1];
   artwork:readonly StaticShadowArtworkRole[];
@@ -29,12 +29,59 @@ type ShadowCaptureOwner=Readonly<{
   read:Parameters<typeof openPrivateStaticShadowCompanions>[3]['read'];
 }>;
 
+async function captureWitnesses(plan:ShadowCapturePlan,current:()=>boolean) {
+  if(!plan.roles.length||plan.roles.length>512||plan.depth.expected.length!==plan.roles.length||
+    plan.artwork.length>plan.roles.length)return;
+  const artwork=new Map<string,StaticShadowArtworkRole>();
+  for(const role of plan.artwork){
+    if(!role?.key||artwork.has(role.key)||!role.artworkRevisionId||!role.assetId||
+      !Number.isSafeInteger(role.bytes)||role.bytes<1||!/^[a-f0-9]{64}$/.test(role.sha256))return;
+    artwork.set(role.key,role);
+  }
+  const witnesses=new Map<string,{branch:string;sha256:string}>();
+  const drawKeys=new Set<string>();
+  for(const [i,role] of plan.roles.entries()){
+    const expected=plan.depth.expected[i];
+    if(!current()||!role?.key||witnesses.has(role.key)||expected?.key!==role.key||
+      !Array.isArray(expected.draws)||!expected.draws.length)return;
+    const {key,branch}=role;
+    const asset=artwork.get(key);
+    let identity:readonly unknown[];
+    if((branch==='implicit-floor'&&/^room\/[^/]+\/implicit-floor$/.test(key)||
+      branch==='surface-panels'&&/^surface\/[^/]+$/.test(key))&&!asset){
+      identity=['ordinary-static-shadow-architecture',plan.depth.source,key,branch];
+    }else if((branch==='ordinary-primary-glb'||branch==='ordinary-primary-png-plane')&&
+      /^placement\/[^/]+\/artwork$/.test(key)&&asset){
+      identity=['ordinary-static-shadow-artwork',plan.depth.source,key,branch,
+        asset.artworkRevisionId,asset.assetId,asset.bytes,asset.sha256];
+      artwork.delete(key);
+    }else return;
+    for(const draw of expected.draws){
+      if(!draw?.key||drawKeys.has(draw.key)||draw.casts!==true||drawKeys.size>=8192)return;
+      drawKeys.add(draw.key);
+    }
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(freezeCanonical(identity))));
+    const sha256=Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
+    if(!current()||sha256!==expected.provenanceSha256)return;
+    witnesses.set(key,{branch,sha256});
+  }
+  if(!artwork.size&&current())return {witnesses,drawKeys:[...drawKeys]};
+}
+
 let mounting=false;
 
-/** Internal renderer entry. The held export owner provides its independent
- * plan, source reader and budget; the ordinary page exposes no capture hook. */
-export async function captureOwnedExportShadow(plan:ShadowCapturePlan,owner:ShadowCaptureOwner) {
-  if(mounting||!owner.current()||owner.signal.aborted||!/^[a-f0-9]{64}$/.test(plan.baseManifestSha256))return;
+/** The export owner transports only the independently computed plan data.
+ * Mounted roots and the fixed classifier are bound inside the browser. */
+export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:ShadowCaptureOwner) {
+  if(mounting||!owner.current()||owner.signal.aborted)return;
+  let plan:ShadowCapturePlan;
+  try{plan=structuredClone(input);}catch{return;}
+  if(!plan?.depth?.geometryPolicy||!plan.depth.projection||!plan.depth.spot||!plan.depth.limits||!plan.depth.source||
+    !Array.isArray(plan.roles)||!Array.isArray(plan.artwork)||!Array.isArray(plan.depth.expected)||
+    !/^[a-f0-9]{64}$/.test(plan.baseManifestSha256))return;
+  const {geometryPolicy,projection,spot}=plan.depth;
+  if(geometryPolicy.beamHalfAngle!==spot.angle||geometryPolicy.projectionAspect!==projection.projectionAspect||
+    geometryPolicy.projectionHalfAngle!==projection.projectionHalfAngle)return;
   const {width,height}=plan.depth.limits;
   const bytes=4*width*height;
   if(!Number.isSafeInteger(width)||width<1||!Number.isSafeInteger(height)||height<1||
@@ -59,8 +106,10 @@ export async function captureOwnedExportShadow(plan:ShadowCapturePlan,owner:Shad
     const source=Object.freeze({...plan.depth.source});
     if(!current())return;
     const base=await openPrivateStaticShadowCompanions(publication,source,plan.baseManifestSha256,
-      {signal,current,read:owner.read});
+      {signal,current,read:(path,maxBytes,readSignal)=>owner.read(path,maxBytes,readSignal)});
     if(base?.status!=='absent'||!current())return;
+    const binding=await captureWitnesses(plan,current);
+    if(!binding||!current())return;
     const local=publication.local!;
     const {budget}=selectedExhibitionViewerBudget(publication.exhibition,plan.depth.quality==='compact'?'compact':'desktop',{
       deviceMemory:(navigator as Navigator & {deviceMemory?:number}).deviceMemory,
@@ -75,7 +124,16 @@ export async function captureOwnedExportShadow(plan:ShadowCapturePlan,owner:Shad
     const request:MountedStaticShadowDepthRequest={
       ...plan.depth,source,signal,current,
       started:()=>{captureStarted=true;},settled:outcome=>finish?.(outcome),
-      sourceFor:key=>plan.depth.sourceFor(key,()=>realization.read()),
+      sourceFor:key=>{
+        const witness=binding.witnesses.get(key);
+        const role=realization.read()?.find(row=>row.key===key);
+        if(role&&witness?.branch===role.branch)return {sha256:witness.sha256,roots:role.roots};
+      },
+      classify:(keys,bounds)=>{
+        if(keys.length!==binding.drawKeys.length||keys.some((key,index)=>key!==binding.drawKeys[index]))return;
+        const result=classifyStaticSpotCoverage(binding.drawKeys,bounds,geometryPolicy);
+        if(result.status==='covered')return result;
+      },
       consume(value){
         if(!current()||pixels||value.width!==width||value.height!==height||value.pixels.length!==bytes)
           throw Error('STATIC_SHADOW_CAPTURE_BINDING');
@@ -110,11 +168,11 @@ export async function captureOwnedExportShadow(plan:ShadowCapturePlan,owner:Shad
       light:request.spot.key,width,height,pixels,close};
   }finally{
     lifetime.abort();
-    try{cleanup?.();}
-    catch(error){transferred=false;throw error;}
+    let cleaned=false;
+    try{cleanup?.();cleaned=true;}
     finally{
       mounting=false;
-      if(!transferred){
+      if(!cleaned||!transferred){
         if(pixels)close();
         else release();
       }
