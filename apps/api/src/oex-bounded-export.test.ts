@@ -5,7 +5,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {deflateSync} from 'node:zlib';
 import {spawnSync} from 'node:child_process';
-import {fixtureURL,readOex,revisionHash,withOexFileHandle,type Exhibition} from '@exhibitos/spec';
+import {fixtureURL,readOex,revisionHash,withOexFileHandle,writeOexFile,type Exhibition} from '@exhibitos/spec';
+import {OEX_CAPACITY_POLICY} from '@exhibitos/spec/oex-capacity-policy';
 import {describe,expect,it,vi} from 'vitest';
 import type {Pool,PoolClient} from 'pg';
 import {FileBlobStore,sha256,type BlobStore} from '@exhibitos/storage';
@@ -14,6 +15,7 @@ import type {WorkspaceFurnishingIntakes} from './workspace-furnishing-intakes.ts
 import {ApiError,type Session} from './auth.ts';
 import {etag} from './studio.ts';
 import {Oex,withoutImportedPreviews,checkOexProfile,requireSupportedOexImport} from './oex.ts';
+import {checkPublicOexProfile} from './oex-profile.ts';
 import {ArtworkThumbnailReceipts} from './artwork-thumbnail-receipts.ts';
 import {pngCrc} from './png-pixels.ts';
 import {planWorkspaceMaterialImportSource,validateWorkspaceMaterialImportSourceBytes} from './workspace-material-import-source.ts';
@@ -127,6 +129,56 @@ describe('internal bounded OEX producer',()=>{
    const art=structuredClone(base),suffix=String(i+10).padStart(12,'0');art.id=`f1000000-0000-4000-8000-${suffix}`;art.revisionId=`f2000000-0000-4000-8000-${suffix}`;art.primaryAssetId=`f3000000-0000-4000-8000-${suffix}`;art.assets[0]!.id=art.primaryAssetId;art.assets[0]!.path=`large-${i}.glb`;art.assets[0]!.bytes=31*1024*1024;art.provenance.events[0]!.id=`f4000000-0000-4000-8000-${suffix}`;(source.artworks as typeof art[]).push(art);
   }
   expect(()=>withoutImportedPreviews(source,[])).toThrow();expect(withoutImportedPreviews(source,[],'bounded-file-v1')).toEqual(source);
+ });
+ it('round trips 100 artworks through the ordinary bounded file profile and keeps the legacy artwork limit',async()=>{
+  const original=await readOex(await readFile(fixtureURL('oex/v1/examples/synthetic.oex')));
+  const source=original.exhibition;
+  if(source.schemaVersion!=='1.0.0-draft.1')throw Error('Expected a draft.1 exhibition for ordinary draft.9 OEX');
+  const artworks=[...source.artworks];
+  const sourceArtwork=artworks.find(art=>art.artworkType==='sculpture')!;
+  const sourceAsset=sourceArtwork.assets.find(asset=>asset.id===sourceArtwork.primaryAssetId)!;
+  const modelBytes=original.files.get('assets/'+sourceAsset.path)!;
+  const inputs=new Map(original.manifest.assets.map(entry=>[entry.artifactPath,original.files.get(entry.path)!]));
+  while(artworks.length<129){
+   const artwork=JSON.parse(JSON.stringify(sourceArtwork)
+    .replaceAll(sourceArtwork.revisionId,randomUUID())
+    .replaceAll(sourceArtwork.id,randomUUID())
+    .replaceAll(sourceAsset.id,randomUUID())) as typeof sourceArtwork;
+   const path=`assets/${artwork.primaryAssetId}/model.glb`;
+   artwork.assets=[{...sourceAsset,id:artwork.primaryAssetId,path}];
+   artworks.push(artwork);
+   inputs.set(path,modelBytes);
+  }
+  const atCount=(count:number)=>({...source,artworks:artworks.slice(0,count)});
+  expect(()=>checkOexProfile(atCount(64))).not.toThrow();
+  expect(()=>checkOexProfile(atCount(65))).toThrow('OEX_PROFILE_INVALID');
+  expect(()=>checkPublicOexProfile(atCount(65))).toThrow('OEX_PROFILE_INVALID');
+  expect(()=>checkOexProfile(atCount(128),false,'bounded-file-v1')).not.toThrow();
+  expect(()=>checkOexProfile(atCount(129),false,'bounded-file-v1')).toThrow('OEX_PROFILE_INVALID');
+
+  const exhibition=atCount(100);
+  checkOexProfile(exhibition,false,'bounded-file-v1');
+  const paths=exhibition.artworks.flatMap(artwork=>artwork.assets.map(asset=>asset.path));
+  const dir=await mkdtemp(join(tmpdir(),'exhibitos-bounded-artwork-count-'));
+  try{
+   const path=join(dir,'count.oex');
+   const archive=await writeOexFile(exhibition,{paths,get:async name=>inputs.get(name)!},path,{
+    createdAt:new Date().toISOString(),generator:{name:'ExhibitOS test',version:'0.1.0'},
+   });
+   const file=await open(path,'r');
+   try{
+    expect(await selectedOexFormat(file)).toMatchObject({archiveFormat:'1.0.0-draft.9'});
+    const preflight=await preflightOexSize(file,{bytes:archive.bytes,sha256:sha256(await readFile(file))});
+    expect(preflight).toMatchObject({archiveFormat:'1.0.0-draft.9',entryCount:paths.length+2});
+    expect(preflight.archiveBytes).toBeLessThanOrEqual(OEX_CAPACITY_POLICY.format.archiveBytesMax);
+    expect(preflight.expandedBytes).toBeLessThanOrEqual(OEX_CAPACITY_POLICY.format.expandedBytesMax);
+    expect(preflight.entryCount).toBeLessThanOrEqual(OEX_CAPACITY_POLICY.format.entryCountMax);
+    await withOexFileHandle(file,async output=>{
+     expect(output.exhibition).toEqual(exhibition);
+     expect(output.manifest.assets).toHaveLength(paths.length);
+    });
+   }finally{await file.close();}
+  }finally{await rm(dir,{recursive:true,force:true});}
  });
  it('checks current CMS approval and export grants before returning a synthetic file',async()=>{
   const original=await readOex(await readFile(fixtureURL('oex/v1/examples/synthetic.oex'))),candidate=structuredClone(original.exhibition),tenantId='10000000-0000-4000-8000-000000000001';
