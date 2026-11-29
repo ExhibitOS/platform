@@ -39,8 +39,19 @@ const refuseDetail=value=>{if(value?.detailAssets!==undefined||value?.exhibition
 const nativeStage=Symbol('native owned detail stage');
 const nativeDetail=Symbol('native owner detail transport');
 const nativeRoomIndirect=Symbol('native private room indirect');
+const nativeOrdinaryShadow=Symbol('native owned ordinary shadow stage');
 /** Only the framed native runner uses this with Manager's pinned cwd. */
 export async function exportNativeDetailStage(options){if(options.output!=='.')fail('STATIC_NATIVE_STAGE','output');const {detail,...rest}=options;if(detail&&(!Array.isArray(detail.descriptors)||detail.descriptors.length>16||typeof detail.readCandidate!=='function'))fail('STATIC_DETAIL_UNSUPPORTED','publication.json');return exportStaticPublication({...rest,[nativeStage]:true,[nativeDetail]:detail});}
+/** Only the installed ordinary owner may supply a held cwd and its returned
+ * observer. The observer must return a same-generation result after retiring.
+ */
+export async function exportNativeOrdinaryShadowStage(options){
+ const {shadow,origin,publicationId,runtimeRoot,output,signal}=options;
+ if(output!=='.'||!(signal instanceof AbortSignal)||typeof shadow?.current!=='function'||typeof shadow.observe!=='function')
+  fail('STATIC_NATIVE_STAGE','output');
+ return exportStaticPublication({origin,publicationId,runtimeRoot,output,signal,
+  [nativeStage]:true,[nativeOrdinaryShadow]:shadow});
+}
 /** Optional local-owner diagnostic. Ordinary and public export stay live. */
 export async function exportNativeRoomIndirect(options){
  return exportStaticPublication({...options,[nativeRoomIndirect]:true});
@@ -49,7 +60,7 @@ export function safeStaticPath(path){return typeof path==="string"&&path.length<
 export function assertStaticBudget(path,bytes,count){if(bytes>MAX)fail("STATIC_FILE_TOO_LARGE",path);if(count>=COUNT)fail("STATIC_FILE_COUNT",path);}
 async function bounded(response,limit,name){if(!response.ok||!response.body)fail("STATIC_FETCH",name);const reader=response.body.getReader(),chunks=[];let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>limit)fail("STATIC_FILE_TOO_LARGE",name);chunks.push(value);}}catch(e){await reader.cancel().catch(()=>{});throw e;}finally{reader.releaseLock();}return Buffer.concat(chunks);}
 /** Only the public, already-published API projection is accepted; no database or private source reads. */
-export async function exportStaticPublication({origin,publicationId,runtimeRoot,output,fetcher=fetch,studioDemo=false,privateEditor=false,coverCompanion='native',signal,[nativeStage]:directStage=false,[nativeDetail]:detail,[nativeRoomIndirect]:roomIndirect=false}){
+export async function exportStaticPublication({origin,publicationId,runtimeRoot,output,fetcher=fetch,studioDemo=false,privateEditor=false,coverCompanion='native',signal,[nativeStage]:directStage=false,[nativeDetail]:detail,[nativeRoomIndirect]:roomIndirect=false,[nativeOrdinaryShadow]:shadow}){
  if(coverCompanion!=='native'&&coverCompanion!=='reference-demo')fail('STATIC_COVER_COMPANION','coverCompanion');
  let url;try{url=new URL(origin);}catch{fail("STATIC_LOCAL_ORIGIN","origin");}if(!["http:","https:"].includes(url.protocol)||!["localhost","127.0.0.1","[::1]"].includes(url.hostname)||url.username||url.password||url.pathname!=="/"||url.search||url.hash)fail("STATIC_LOCAL_ORIGIN","origin");
  if(!uuid.test(publicationId))fail("STATIC_PUBLICATION_ID",publicationId);
@@ -235,13 +246,60 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
  if(noticePacks.length)await put("floor-texture-notices.txt",Buffer.from(noticePacks.map(floorTextureNotice).join("\n")));
  if(!files.has("index.html"))fail("STATIC_RUNTIME_ENTRY","static.html");
  if((studioDemo||privateEditor)&&!files.has("studio.html"))fail("STATIC_RUNTIME_ENTRY","static-studio.html");
- // Recheck public status/revision immediately before publication; no draft/withdrawn snapshot is exported.
- const current=parseStaticJson(await bounded(await request(`/api/v1/publications/${publicationId}`),1048576,"publication.json"));if(detailPlan){const checked=await buildDetailPlan(publicationId,current.exhibition,current.assets,detailDescriptors);if(checked.detailSetSha256!==detailPlan.detailSetSha256||checked.totalBytes!==detailPlan.totalBytes||current.detailAssets!==undefined&&(await buildDetailPlan(publicationId,current.exhibition,current.assets,current.detailAssets)).detailSetSha256!==detailPlan.detailSetSha256)fail('STATIC_PUBLICATION_CHANGED',publicationId);}else refuseDetail(current);const membership=assets=>JSON.stringify(assets.map(a=>[a.assetId,a.mime,a.url]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));if(!publicWorkspaceFurnishingRights(raw.exhibition.extensions?.[WORKSPACE_FURNISHING_NAMESPACE])||!publicWorkspaceMaterialRights(material)||current.publication?.status!=="published"||current.publication?.revisionSha256!==publication.publication.revisionSha256||revisionHash(current.exhibition)!==publication.publication.revisionSha256||!Array.isArray(current.assets)||membership(current.assets)!==membership(raw.assets)||JSON.stringify(current.resources??null)!==JSON.stringify(raw.resources??null)||JSON.stringify(current.materialMapBatch??null)!==JSON.stringify(raw.materialMapBatch??null)||JSON.stringify(current.furnishingNotices??null)!==JSON.stringify(raw.furnishingNotices??null)||coverVariants&&JSON.stringify(current.coverVariants??null)!==JSON.stringify(coverVariants))fail("STATIC_PUBLICATION_CHANGED",publicationId);
- if(mediaRights)assertStaticMediaRights(current.exhibition,mediaRights.allowedRights);
+ // Recheck the live publication before committing the ordinary export or
+ // releasing optional companions from its retired observer.
+ const checkCurrentPublication=async()=>{
+  const current=parseStaticJson(await bounded(await request(`/api/v1/publications/${publicationId}`),1048576,"publication.json"));
+  if(detailPlan){
+   const checked=await buildDetailPlan(publicationId,current.exhibition,current.assets,detailDescriptors);
+   if(checked.detailSetSha256!==detailPlan.detailSetSha256||checked.totalBytes!==detailPlan.totalBytes||
+     current.detailAssets!==undefined&&(await buildDetailPlan(publicationId,current.exhibition,current.assets,current.detailAssets)).detailSetSha256!==detailPlan.detailSetSha256)
+    fail('STATIC_PUBLICATION_CHANGED',publicationId);
+  }else refuseDetail(current);
+  const membership=assets=>JSON.stringify(assets.map(a=>[a.assetId,a.mime,a.url]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+  if(!publicWorkspaceFurnishingRights(raw.exhibition.extensions?.[WORKSPACE_FURNISHING_NAMESPACE])||
+    !publicWorkspaceMaterialRights(material)||current.publication?.id!==publicationId||
+    current.publication.status!=="published"||current.publication.revisionSha256!==publication.publication.revisionSha256||
+    revisionHash(current.exhibition)!==publication.publication.revisionSha256||
+    !Array.isArray(current.assets)||membership(current.assets)!==membership(raw.assets)||
+    JSON.stringify(current.resources??null)!==JSON.stringify(raw.resources??null)||
+    JSON.stringify(current.materialMapBatch??null)!==JSON.stringify(raw.materialMapBatch??null)||
+    JSON.stringify(current.furnishingNotices??null)!==JSON.stringify(raw.furnishingNotices??null)||
+    coverVariants&&JSON.stringify(current.coverVariants??null)!==JSON.stringify(coverVariants))
+   fail("STATIC_PUBLICATION_CHANGED",publicationId);
+  if(mediaRights)assertStaticMediaRights(current.exhibition,mediaRights.allowedRights);
+ };
+ if(!shadow)await checkCurrentPublication();
  const manifest=Buffer.from(JSON.stringify({format:"exhibitos-static-publication-v1",publicationId,revisionSha256:publication.publication.revisionSha256,indexSha256:sha(index),files:[...files].map(([path,entry])=>({path,...entry})).sort((a,b)=>a.path.localeCompare(b.path))}));await put("static-export-manifest.json",manifest);
+ const receipt={publicationId,revisionSha256:publication.publication.revisionSha256,indexSha256:sha(index),manifestSha256:sha(manifest),
+  files:files.size,bytes:[...files.values()].reduce((n,b)=>n+b.bytes,0),output:target,
+  ...(detailPlan?{detailPlan}:{}),...(indirectBake?{indirectBake}:{})};
+ if(shadow){
+  const {verifiedOrdinaryBaseStage,finalizeOrdinaryStaticShadowStage}=await import('./local-static-publication-source.mjs');
+  const {prepareOrdinaryStaticShadowOutput}=await import('@exhibitos/studio-contract');
+  const {rootIdentity,current:ownerCurrent,observe}=shadow;
+  const current=()=>!signal.aborted&&ownerCurrent();
+  if(!current())fail('STATIC_NATIVE_STAGE','output');
+  const stage=await verifiedOrdinaryBaseStage({
+   rootIdentity,publicationId,revisionSha256:receipt.revisionSha256,
+   indexSha256:receipt.indexSha256,sourceManifestSha256:receipt.manifestSha256,
+  },{cancelled:()=>!current()});
+  const {observation,plan}=await observe(stage,signal);
+  if(!current())fail('STATIC_NATIVE_STAGE','output');
+  const preparation=await prepareOrdinaryStaticShadowOutput(stage,observation,{
+   signal,current,verifyFinalOrdinarySource:async()=>{
+    await checkCurrentPublication();
+    return current();
+   },
+  },plan);
+  if(preparation.status!=='ready')fail('STATIC_NATIVE_SHADOW_RESULT','output');
+  const closure=await finalizeOrdinaryStaticShadowStage(stage,preparation,current);
+  const {manifestSha256,files,bytes}=closure;
+  return {receipt:{...receipt,manifestSha256,files,bytes},shadow:closure};
+ }
  if(!directStage){try{await lstat(target);fail("STATIC_OUTPUT_EXISTS",target);}catch(e){if(e.code!=="ENOENT")throw e;}
  signal?.throwIfAborted();await rename(temporary,target);}else signal?.throwIfAborted();
- return {publicationId,revisionSha256:publication.publication.revisionSha256,indexSha256:sha(index),manifestSha256:sha(manifest),files:files.size,bytes:[...files.values()].reduce((n,b)=>n+b.bytes,0),output:target,...(detailPlan?{detailPlan}:{}),...(indirectBake?{indirectBake}:{})};
+ return receipt;
  }catch(e){if(!directStage)await rm(temporary,{recursive:true,force:true});throw e;}
 
 }

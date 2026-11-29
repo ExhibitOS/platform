@@ -55,7 +55,7 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    const {join,dirname}=await import('node:path');
    const {createHash}=await import('node:crypto');
    const {sourceURL,request,root,moved,row,html}=JSON.parse(process.argv[1]);
-   const {localStaticPublicationSource,planOrdinaryStaticShadowCompanions,verifiedOrdinaryBaseStage}=await import(sourceURL);
+   const {finalizeOrdinaryStaticShadowStage,localStaticPublicationSource,planOrdinaryStaticShadowCompanions,verifiedOrdinaryBaseStage}=await import(sourceURL);
    const invalid=/REFRESH_SOURCE_INVALID/;
    await assert.rejects(verifiedOrdinaryBaseStage({...request,sourceDir:root}),invalid);
    await assert.rejects(verifiedOrdinaryBaseStage({...request,rootIdentity:{...request.rootIdentity,inode:(BigInt(request.rootIdentity.inode)+1n).toString()}}),invalid);
@@ -70,6 +70,7 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    assert.equal((await (await verifiedOrdinaryBaseStage(request)).read('index.html')).toString(),html);
    const manifestName='static-export-manifest.json';
    const stock=await readFile(manifestName);
+   const originalBody=await readFile(row.path);
    const original=JSON.parse(stock);
    const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
    for(const [path,reserved] of [
@@ -123,6 +124,21 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    assert.throws(()=>planOrdinaryStaticShadowCompanions({...verified},bindRelease(candidate)),invalid);
    assert.throws(()=>planOrdinaryStaticShadowCompanions(verified,bindRelease(candidate,{...verified,manifestSha256:'b'.repeat(64)})),invalid);
    assert.throws(()=>planOrdinaryStaticShadowCompanions(verified,bindRelease({...candidate,resources:[{sha256,data:Buffer.alloc(resource.length)}]})),invalid);
+   const declined=await verifiedOrdinaryBaseStage(request);
+   assert.deepEqual(await finalizeOrdinaryStaticShadowStage(declined,bindRelease({status:'absent'}),()=>true),{
+    status:'absent',baseManifestSha256:sha(stock),manifestSha256:sha(stock),
+    files:original.files.length+1,bytes:original.files.reduce((total,file)=>total+file.bytes,stock.length),
+   });
+   assert.deepEqual(await readFile(manifestName),stock);
+   await assert.rejects(finalizeOrdinaryStaticShadowStage(declined,bindRelease(candidate),()=>true),invalid);
+   const retired=await verifiedOrdinaryBaseStage(request);
+   await assert.rejects(finalizeOrdinaryStaticShadowStage(retired,bindRelease(candidate),()=>false),/REFRESH_CANCELLED/);
+   const drifted=await verifiedOrdinaryBaseStage(request);
+   await writeFile(row.path,'changed source');
+   await assert.rejects(finalizeOrdinaryStaticShadowStage(drifted,bindRelease(candidate),()=>true),invalid);
+   await assert.rejects(readFile(plan.companions[0].path),{code:'ENOENT'});
+   assert.deepEqual(await readFile(manifestName),stock);
+   await writeFile(row.path,originalBody);
    verified.entries.set('extra',{bytes:0});
    await assert.rejects(verified.read('extra'),invalid);
    await rm(row.path);
@@ -130,6 +146,18 @@ test('ordinary base stage stays bound to its cwd and excludes the reserved shado
    await assert.rejects(verified.read(row.path));
    cancelled=true;
    await assert.rejects(verified.read('index.html'),/REFRESH_CANCELLED/);
+   await rm(row.path);
+   await writeFile(row.path,originalBody);
+   const ready=await verifiedOrdinaryBaseStage(request);
+   const finalized=await finalizeOrdinaryStaticShadowStage(ready,bindRelease(candidate),()=>true);
+   const finalFiles=JSON.parse(plan.manifest).files;
+   assert.deepEqual(finalized,{status:'complete',baseManifestSha256:sha(stock),manifestSha256:sha(plan.manifest),
+    files:finalFiles.length+1,bytes:finalFiles.reduce((total,file)=>total+file.bytes,plan.manifest.length)});
+   assert.deepEqual(await readFile(manifestName),plan.manifest);
+   for(const entry of plan.companions)assert.deepEqual(await readFile(entry.path),entry.data);
+   assert.equal((await readFile('index.html')).toString(),html);
+   assert.equal(await readFile(join(root,'index.html'),'utf8'),'decoy');
+   await assert.rejects(verifiedOrdinaryBaseStage({...request,sourceManifestSha256:finalized.manifestSha256}),invalid);
   };
   await promisify(execFile)(process.execPath,['--input-type=module','-e','await ('+child.toString()+')()',
    JSON.stringify({sourceURL,request,root,moved,row,html})],{cwd:root,timeout:10000});

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
-import {open,lstat,readdir} from 'node:fs/promises';
+import {open,lstat,mkdir,readdir,rename,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -94,7 +94,7 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  // The caller can enumerate but cannot mutate the manifest witnesses used by read.
  const stage=Object.freeze({bodySha256,source,manifestSha256:sourceManifestSha256,revalidate,
   entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read});
- baseStages.set(stage,{manifest,manifestBytes,total});
+ baseStages.set(stage,{manifest,manifestBytes,total,basePins,checkRoot,cancelled,claimed:false});
  return stage;
 }
 
@@ -167,6 +167,55 @@ export function planOrdinaryStaticShadowCompanions(stage,preparation){
  const finalManifest=Buffer.concat([manifestBytes.subarray(0,-2),suffix],manifestSize);
  return {status:'complete',baseManifestSha256:stage.manifestSha256,
   companions,manifest:finalManifest,manifestSha256:digest(finalManifest)};
+}
+
+/** Finalize only the borrowed, unpublished ordinary stage. Once writing
+ * begins, an error invalidates the whole stage; the Native owner discards it.
+ */
+export async function finalizeOrdinaryStaticShadowStage(stage,preparation,current){
+ const base=baseStages.get(stage);
+ if(!base||base.claimed||typeof current!=='function')fail();
+ base.claimed=true;
+ const cancelled=()=>base.cancelled()||!current();
+ const check=async()=>{
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+  await base.checkRoot();
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+ };
+ try{
+  await check();
+  await stage.revalidate();
+  await check();
+  const plan=planOrdinaryStaticShadowCompanions(stage,preparation);
+  const original={
+   baseManifestSha256:stage.manifestSha256,manifestSha256:stage.manifestSha256,
+   files:base.manifest.files.length+1,bytes:base.total+base.manifestBytes.length,
+  };
+  if(plan.status==='absent')return {status:'absent',...original};
+
+  await mkdir(shadowNamespace,{mode:0o700});
+  for(const entry of plan.companions){
+   await check();
+   await writeFile(entry.path,entry.data,{flag:'wx',mode:0o600});
+  }
+  // Keep the old manifest intact until the complete companion set is staged.
+  // The Native owner holds the only writer and discards this unpublished tree
+  // on any cancellation or error, including a failed final closure check.
+  const temporary=`${shadowNamespace}/manifest-${randomUUID()}.tmp`;
+  await check();
+  await writeFile(temporary,plan.manifest,{flag:'wx',mode:0o600});
+  await check();
+  await rename(temporary,'static-export-manifest.json');
+  const final=await verifyTree('.',{...base.basePins,sourceManifestSha256:plan.manifestSha256},cancelled,check);
+  if(!final.manifestBytes.equals(plan.manifest))fail();
+  await check();
+  return {
+   status:'complete',baseManifestSha256:stage.manifestSha256,manifestSha256:plan.manifestSha256,
+   files:final.entries.size+1,bytes:final.total+final.manifestBytes.length,
+  };
+ }finally{
+  preparation?.retire?.();
+ }
 }
 
 // The retained private-editor export is recognized only by its complete known
