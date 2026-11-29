@@ -15,7 +15,7 @@ import type {WorkspaceFurnishingIntakes} from './workspace-furnishing-intakes.ts
 import {ApiError,type Session} from './auth.ts';
 import {etag} from './studio.ts';
 import {Oex,withoutImportedPreviews,checkOexProfile,requireSupportedOexImport} from './oex.ts';
-import {checkPublicOexProfile} from './oex-profile.ts';
+import {checkPublicOexProfile,checkStaticViewerPublicationProfile} from './oex-profile.ts';
 import {ArtworkThumbnailReceipts} from './artwork-thumbnail-receipts.ts';
 import {pngCrc} from './png-pixels.ts';
 import {planWorkspaceMaterialImportSource,validateWorkspaceMaterialImportSourceBytes} from './workspace-material-import-source.ts';
@@ -129,6 +129,7 @@ describe('internal bounded OEX producer',()=>{
    const art=structuredClone(base),suffix=String(i+10).padStart(12,'0');art.id=`f1000000-0000-4000-8000-${suffix}`;art.revisionId=`f2000000-0000-4000-8000-${suffix}`;art.primaryAssetId=`f3000000-0000-4000-8000-${suffix}`;art.assets[0]!.id=art.primaryAssetId;art.assets[0]!.path=`large-${i}.glb`;art.assets[0]!.bytes=31*1024*1024;art.provenance.events[0]!.id=`f4000000-0000-4000-8000-${suffix}`;(source.artworks as typeof art[]).push(art);
   }
   expect(()=>withoutImportedPreviews(source,[])).toThrow();expect(withoutImportedPreviews(source,[],'bounded-file-v1')).toEqual(source);
+  expect(()=>checkStaticViewerPublicationProfile(source)).toThrow('OEX_PROFILE_INVALID');
  });
  it('round trips 100 artworks through the ordinary bounded file profile and keeps the legacy artwork limit',async()=>{
   const original=await readOex(await readFile(fixtureURL('oex/v1/examples/synthetic.oex')));
@@ -155,6 +156,12 @@ describe('internal bounded OEX producer',()=>{
   expect(()=>checkPublicOexProfile(atCount(65))).toThrow('OEX_PROFILE_INVALID');
   expect(()=>checkOexProfile(atCount(128),false,'bounded-file-v1')).not.toThrow();
   expect(()=>checkOexProfile(atCount(129),false,'bounded-file-v1')).toThrow('OEX_PROFILE_INVALID');
+  expect(()=>checkStaticViewerPublicationProfile(atCount(100))).not.toThrow();
+  expect(()=>checkStaticViewerPublicationProfile(atCount(128))).not.toThrow();
+  expect(()=>checkStaticViewerPublicationProfile(atCount(129))).toThrow('OEX_PROFILE_INVALID');
+  const invalidRights=structuredClone(atCount(100));
+  invalidRights.artworks[99]!.rights.holder='';
+  expect(()=>checkStaticViewerPublicationProfile(invalidRights)).toThrow('OEX_PROFILE_INVALID');
 
   const exhibition=atCount(100);
   checkOexProfile(exhibition,false,'bounded-file-v1');
