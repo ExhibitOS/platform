@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
+import type {Exhibition} from '@exhibitos/spec';
 import {freezeCanonical,type StaticShadowRole} from '@exhibitos/studio-contract';
 import {staticShadowGeometrySha256} from './static-shadow-canonical-draws';
 import {bindStaticShadowReceiverNormals} from './static-shadow-receiver-normals';
@@ -11,7 +12,25 @@ export type DetachedShadowRole = Readonly<{
 export type ShadowDrawPlanOwner = Readonly<{
   current:()=>boolean;maxDrawScalars:number;maxDigestBytes:number;
 }>;
-type Drawn = Extract<StaticShadowRole,{outcome:'drawn'}>;
+type StaticDrawn = Extract<StaticShadowRole,{outcome:'drawn'}>;
+type Draw = StaticDrawn['draws'][number];
+type OpaqueDraw = Omit<Draw,'material'> & {material:Extract<Draw['material'],{mode:'opaque'}>};
+type Drawn = Omit<StaticDrawn,'draws'> & {draws:readonly OpaqueDraw[]};
+
+export function staticShadowDetachedRooms(three:typeof Three, document:Exhibition){
+  const model=new three.Group(), rooms=new Map<string,Three.Group>();
+  for(const {id,transform} of document.rooms){
+    const key=id.toLowerCase();
+    if(rooms.has(key))return;
+    const room=new three.Group();
+    room.position.fromArray(transform.position);
+    room.quaternion.fromArray(transform.rotation);
+    room.scale.fromArray(transform.scale);
+    rooms.set(key,room);
+    model.add(room);
+  }
+  return {model,rooms};
+}
 
 /** Use the ordinary draw-stream rules on independently rebuilt CPU meshes. */
 export async function planDetachedStaticShadowDraws(
@@ -63,5 +82,9 @@ export async function planDetachedStaticShadowDraws(
     }
     expected.push({key:role.key,outcome:'drawn',provenanceSha256:role.provenanceSha256,draws});
   }
-  if(current())return {roles:roles.map(({key,branch})=>({key,branch})),expected,receiverNormals};
+  if(current())return {
+    roles:roles.map(({key,branch})=>({key,branch})),expected,receiverNormals,
+    boundsDraws:streams.flatMap(role=>role.outcome==='observed'?
+      role.draws.map(draw=>({...draw,receives:true})):[]),
+  };
 }
