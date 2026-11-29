@@ -5,7 +5,7 @@ import {captureOwnedExportShadow,type ShadowCapturePlan} from './headless-static
 const {load,open,mount}=vi.hoisted(()=>({load:vi.fn(),open:vi.fn(),mount:vi.fn()}));
 vi.mock('./GeometryPreview',()=>({GeometryPreview:vi.fn()}));
 vi.mock('react-dom/client',()=>({createRoot:mount}));
-vi.mock('./static-publication-source',()=>({loadStaticPublication:load}));
+vi.mock('./static-publication-source',()=>({loadOwnedStaticShadowCapturePublication:load}));
 vi.mock('./viewer/private-static-shadow-companions',()=>({openPrivateStaticShadowCompanions:open}));
 
 it('declines caller callbacks and unqualified mounted roles before creating a renderer',async()=>{

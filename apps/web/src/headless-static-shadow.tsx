@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createRoot} from 'react-dom/client';
-import {classifyStaticSpotCoverage,freezeCanonical,type StaticSpotGeometryPolicy} from '@exhibitos/studio-contract';
+import {flushSync} from 'react-dom';
+import * as three from 'three';
+import {classifyStaticSpotCoverage,freezeCanonical,type StaticSpotGeometryPolicy,type StaticShadowRole} from '@exhibitos/studio-contract';
 import {GeometryPreview} from './GeometryPreview';
-import {loadStaticPublication,verifiedStaticShadowPublication} from './static-publication-source';
+import {loadOwnedStaticShadowCapturePublication,verifiedStaticShadowPublication} from './static-publication-source';
 import {selectedExhibitionViewerBudget} from './viewer/exhibition-budget';
 import {createStaticShadowRealization} from './viewer/static-shadow-realization';
 import {staticShadowMountedRoleIdentity} from './viewer/static-shadow-mounted-role-identity';
+import {planStaticShadowStockFixtures} from './viewer/static-shadow-stock-fixture';
 import type {StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {MountedStaticShadowDepthRequest} from './viewer/static-shadow-mounted-depth';
 import {openPrivateStaticShadowCompanions} from './viewer/private-static-shadow-companions';
 
 type Document=Parameters<typeof verifiedStaticShadowPublication>[1];
 type Realization=Parameters<typeof createStaticShadowRealization<Document>>;
-type DepthPlan=Omit<MountedStaticShadowDepthRequest,'signal'|'current'|'consume'|'started'|'settled'|'sourceFor'|'classify'>&{
+type DepthPlan=Omit<MountedStaticShadowDepthRequest,'signal'|'current'|'consume'|'started'|'settled'|'sourceFor'|'classify'|'nonblocking'>&{
   geometryPolicy:StaticSpotGeometryPolicy;
 };
 
@@ -20,6 +23,7 @@ export type ShadowCapturePlan=Readonly<{
   baseManifestSha256:string;
   roles:Realization[1];
   artwork:readonly StaticShadowArtworkRole[];
+  nonblocking?:readonly Extract<StaticShadowRole,{outcome:'excluded'}>[];
   depth:DepthPlan;
 }>;
 
@@ -31,8 +35,21 @@ type ShadowCaptureOwner=Readonly<{
 }>;
 
 async function captureWitnesses(plan:ShadowCapturePlan,document:Document,current:()=>boolean) {
-  if(!plan.roles.length||plan.roles.length>512||plan.depth.expected.length!==plan.roles.length||
+  const excluded=plan.nonblocking??[];
+  if(!plan.roles.length||plan.roles.length>512||plan.depth.expected.length+excluded.length!==plan.roles.length||
     plan.artwork.length>plan.roles.length)return;
+  const stock=await planStaticShadowStockFixtures(three,document,plan.depth.source,current);
+  if(!stock||stock.length!==excluded.length)return;
+  const pending=new Map(stock.map(row=>[row.role.key,row]));
+  const nonblocking=new Map<string,(typeof stock)[number]['matches']>();
+  for(const required of excluded){
+    if(!required||required.outcome!=='excluded'||required.reason!=='nonblocking'||nonblocking.has(required.key))return;
+    const known=pending.get(required.key);
+    if(!known||known.excluded.proofSha256!==required.proofSha256)return;
+    nonblocking.set(required.key,known.matches);
+  }
+  const roleKeys=new Set<string>();
+  let drawnIndex=0;
   const artwork=new Map<string,StaticShadowArtworkRole>();
   for(const role of plan.artwork){
     if(!role?.key||artwork.has(role.key)||!role.artworkRevisionId||!role.assetId||
@@ -41,11 +58,16 @@ async function captureWitnesses(plan:ShadowCapturePlan,document:Document,current
   }
   const witnesses=new Map<string,{branch:string;sha256:string}>();
   const drawKeys=new Set<string>();
-  for(const [i,role] of plan.roles.entries()){
-    const expected=plan.depth.expected[i];
-    if(!current()||!role?.key||witnesses.has(role.key)||expected?.key!==role.key||
-      !Array.isArray(expected.draws)||!expected.draws.length)return;
+  for(const role of plan.roles){
+    if(!current()||!role?.key||roleKeys.has(role.key))return;
     const {key,branch}=role;
+    roleKeys.add(key);
+    if(nonblocking.has(key)){
+      if(branch!==pending.get(key)?.role.branch||artwork.has(key))return;
+      continue;
+    }
+    const expected=plan.depth.expected[drawnIndex++];
+    if(expected?.key!==key||!Array.isArray(expected.draws)||!expected.draws.length)return;
     const asset=artwork.get(key);
     let identity:readonly unknown[];
     if((branch==='implicit-floor'&&/^room\/[^/]+\/implicit-floor$/.test(key)||
@@ -70,7 +92,7 @@ async function captureWitnesses(plan:ShadowCapturePlan,document:Document,current
     if(!current()||sha256!==expected.provenanceSha256)return;
     witnesses.set(key,{branch,sha256});
   }
-  if(!artwork.size&&current())return {witnesses,drawKeys:[...drawKeys]};
+  if(!artwork.size&&drawnIndex===plan.depth.expected.length&&current())return {witnesses,nonblocking,drawKeys:[...drawKeys]};
 }
 
 let mounting=false;
@@ -83,6 +105,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
   try{plan=structuredClone(input);}catch{return;}
   if(!plan?.depth?.geometryPolicy||!plan.depth.projection||!plan.depth.spot||!plan.depth.limits||!plan.depth.source||
     !Array.isArray(plan.roles)||!Array.isArray(plan.artwork)||!Array.isArray(plan.depth.expected)||
+    plan.nonblocking!==undefined&&!Array.isArray(plan.nonblocking)||
     !/^[a-f0-9]{64}$/.test(plan.baseManifestSha256))return;
   const {geometryPolicy,projection,spot}=plan.depth;
   if(geometryPolicy.beamHalfAngle!==spot.angle||geometryPolicy.projectionAspect!==projection.projectionAspect||
@@ -99,7 +122,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
   const current=()=>!signal.aborted&&owner.current();
   let pixels:Uint8Array|undefined;
   let transferred=false;
-  let cleanup:(()=>void)|undefined;
+  let cleanup:(()=>void|Promise<void>)|undefined;
   const close=()=>{
     if(!pixels)return;
     pixels.fill(0);
@@ -107,7 +130,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
     release();
   };
   try{
-    const publication=await loadStaticPublication();
+    const publication=await loadOwnedStaticShadowCapturePublication();
     const source=Object.freeze({...plan.depth.source});
     if(!current())return;
     const base=await openPrivateStaticShadowCompanions(publication,source,plan.baseManifestSha256,
@@ -127,7 +150,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
     const settled=new Promise<Outcome>(resolve=>{finish=resolve;});
     let captureStarted=false;
     const request:MountedStaticShadowDepthRequest={
-      ...plan.depth,source,signal,current,
+      ...plan.depth,source,signal,current,nonblocking:binding.nonblocking,
       started:()=>{captureStarted=true;},settled:outcome=>finish?.(outcome),
       sourceFor:key=>{
         const witness=binding.witnesses.get(key);
@@ -152,19 +175,20 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
     cleanup=()=>host.remove();
     const root=createRoot(host);
     const abort=()=>{if(!captureStarted)finish?.('declined');};
-    cleanup=()=>{
+    cleanup=async()=>{
       signal.removeEventListener('abort',abort);
       try{root.unmount();}finally{host.remove();}
+      await realization.waitForRendererRetirement();
     };
     signal.addEventListener('abort',abort,{once:true});
     if(signal.aborted)abort();
-    root.render(<GeometryPreview document={publication.exhibition} selection={null} session={null}
+    flushSync(()=>root.render(<GeometryPreview document={publication.exhibition} selection={null} session={null}
       appearance={()=>({baseColor:[.8,.8,.8],roughness:1,metalness:0})}
       publicSource={{publicationId:source.publicationId,revisionSha256:source.revisionSha256,
         assets:publication.assets,resources:publication.resources,materialMapBatch:publication.materialMapBatch,
         ...local,detailPublication:publication}}
       viewerBudget={budget}
-      staticShadowRealization={realization}/>);
+      staticShadowRealization={realization}/>));
     const outcome=await settled;
     if(outcome==='unconfirmed')throw Error('STATIC_SHADOW_CAPTURE_RELEASE_UNCONFIRMED');
     if(outcome!=='complete'||!current()||!pixels)return;
@@ -174,7 +198,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
   }finally{
     lifetime.abort();
     let cleaned=false;
-    try{cleanup?.();cleaned=true;}
+    try{await cleanup?.();cleaned=true;}
     finally{
       mounting=false;
       if(!cleaned||!transferred){
