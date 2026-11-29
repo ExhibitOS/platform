@@ -6,9 +6,10 @@ import {installOwnedStaticShadowReceivers} from './static-shadow-receiver-pass';
 
 async function fixture(){
   const scene=new three.Scene(),camera=new three.PerspectiveCamera();
-  const light=new three.SpotLight(),material=new three.MeshStandardMaterial();
+  const light=new three.SpotLight(),other=new three.SpotLight(),material=new three.MeshStandardMaterial();
+  light.castShadow=true;
   const mesh=new three.Mesh(new three.PlaneGeometry(1,1),material);
-  scene.add(light,mesh);
+  scene.add(other,light,mesh);
   const gl={isContextLost:()=>false,fenceSync:()=>({}),flush:()=>{},deleteSync:()=>{},
     ALREADY_SIGNALED:1,clientWaitSync:()=>1,isProgram:()=>true,getProgramParameter:()=>true,getUniformLocation:()=>({})};
   const shader={...three.ShaderLib.physical,uniforms:{}} as Parameters<three.Material['onBeforeCompile']>[0];
@@ -28,7 +29,7 @@ async function fixture(){
     lights:[{sourceId:'spot',kind:'spot' as const,light}],
     receivers:[{key:'draw',mesh,group:null,material,normalSha256:normal!.sha256,current:()=>true}],maxOwnedBytes:8192,
   };
-  return {renderer,scene,camera,mesh,shader,material,owner,input,reserved:()=>reserved};
+  return {renderer,scene,camera,mesh,shader,material,owner,input,light,reserved:()=>reserved};
 }
 
 it('requires the independent normal digest and returns a refused installation’s reservations',async()=>{
@@ -44,8 +45,11 @@ it('retires the receiver if mounted normal bytes drift without an attribute vers
   const x=await fixture();
   const installed=await installOwnedStaticShadowReceivers(three,x.renderer,x.scene,x.camera,x.owner,x.input);
   expect(installed).toBeDefined();
+  x.light.castShadow=false;
+  expect(installed?.pinProgramSlots()).toBe(true);
   x.material.onBeforeCompile(x.shader,x.renderer);
   expect(installed?.prepareFrame(x.scene,x.camera)).toBe(true);
+  expect(x.shader.fragmentShader).toContain('#if UNROLLED_LOOP_INDEX == 1');
   const normal=x.mesh.geometry.getAttribute('normal');
   normal.array[0]=1;
   expect(installed?.prepareFrame(x.scene,x.camera)).toBe(false);
