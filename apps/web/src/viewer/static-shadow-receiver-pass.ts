@@ -70,7 +70,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   const slots=resolveDirectLightSlots(three,scene,camera,mountedLights);
   if(!slots)return;
 
-  const byMaterial=new Map<Three.MeshStandardMaterial,{rows:Receiver[];sources:string[]}>();
+  const byMaterial=new Map<Three.MeshStandardMaterial,{rows:Receiver[];sources:string[];flatShading:boolean}>();
   const groupsByMesh=new Map<Three.Mesh,Set<number|null>>();
   for(const row of receivers){
     const groups=groupsByMesh.get(row.mesh)??new Set<number|null>();
@@ -80,7 +80,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     if(group){
       if(group.sources.length!==sources.length||group.sources.some((id,i)=>id!==sources[i]))return;
       group.rows.push(row);
-    }else byMaterial.set(row.material,{rows:[row],sources});
+    }else byMaterial.set(row.material,{rows:[row],sources,flatShading:row.material.flatShading});
   }
   const normals = new Map<Three.Mesh,{attribute:Three.BufferAttribute;array:Float32Array;version:number}>();
   for(const {mesh} of receivers){
@@ -101,7 +101,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
       camera.coordinateSystem!==three.WebGLCoordinateSystem||camera.reversedDepth)return false;
     const fresh=resolveDirectLightSlots(three,scene,camera,mountedLights);
     if(!fresh||fresh.some((row,i)=>row.index!==slots[i]?.index||row.light!==slots[i]?.light||row.sourceId!==slots[i]?.sourceId))return false;
-    for(const {rows} of byMaterial.values())for(const row of rows){
+    for(const {rows,flatShading} of byMaterial.values())for(const row of rows){
       const {mesh,material,group}=row;
       const normal=normals.get(mesh);
       if (!normal||!row.current()||mesh.constructor!==three.Mesh||!mesh.layers.test(camera.layers)||
@@ -112,7 +112,7 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
         'isInstancedBufferGeometry' in mesh.geometry&&mesh.geometry.isInstancedBufferGeometry||
         material.constructor!==three.MeshStandardMaterial||!material.visible||material.transparent||material.opacity!==1||
         material.alphaTest!==0||material.alphaHash||material.alphaToCoverage||material.alphaMap||material.wireframe||
-        material.displacementMap||material.flatShading||!material.depthTest||!material.depthWrite||!material.colorWrite||
+        material.displacementMap||material.flatShading!==flatShading||!material.depthTest||!material.depthWrite||!material.colorWrite||
         material.stencilWrite||material.polygonOffset||material.clipShadows||material.clippingPlanes?.length||
         material.depthFunc!==three.LessEqualDepth||material.blending!==three.NormalBlending||
         Object.keys(mesh.geometry.morphAttributes).length||
@@ -212,6 +212,12 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
       const before=material.onBeforeCompile,oldKey=material.customProgramCacheKey;
       if(oldKey!==three.Material.prototype.customProgramCacheKey||
         before!==three.Material.prototype.onBeforeCompile&&!hasDiffuseFloorReferenceEnvironmentHook(material))return;
+      // Flat shading still uses the mesh's transformed vertex normal for
+      // stock shadow bias. Its derivative lighting normal is independent.
+      const flatStock=byMaterial.get(material)?.flatShading;
+      if(flatStock&&(!three.ShaderChunk.shadowmap_vertex.includes(
+        'transformNormalByInverseViewMatrix( transformedNormal, viewMatrix )')||
+        !three.ShaderChunk.normal_fragment_begin.includes('#ifdef FLAT_SHADED')))return;
       const cache=()=>renderer.shadowMap.enabled?generation+'-live':generation;
       const uniforms:Record<string,Three.IUniform>={exBakedDepthEnabled:enabled};
       for(const {uniform:i} of definitions){
@@ -232,7 +238,10 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
         // r186 keeps one uniform dictionary per material across its cached
         // programs. Stock-only compiles keep the same owned uniform objects.
         Object.assign(shader.uniforms,uniforms);
-        if(!actual.shadowMap.enabled&&applyOwnedDepthVisibilityShader(shader,three.ShaderChunk.lights_fragment_begin,definitions)){
+        const normal=shader.vertexShader.indexOf('#include <defaultnormal_vertex>');
+        const projection=shader.vertexShader.indexOf('#include <project_vertex>');
+        if(!actual.shadowMap.enabled&&(!flatStock||normal>=0&&normal<projection)&&
+          applyOwnedDepthVisibilityShader(shader,three.ShaderChunk.lights_fragment_begin,definitions)){
           applied=true;used=true;
         }
       };

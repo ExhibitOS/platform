@@ -13,6 +13,10 @@ test('owned sample shader augments only the selected stock direct slots and keep
  const value=shader(),chunk=three.ShaderChunk.lights_fragment_begin;
  expect(applyOwnedDepthVisibilityShader(value,chunk,[{kind:'spot',index:2,uniform:0},{kind:'directional',index:1,uniform:1}])).toBe(true);
  expect(value.vertexShader).toContain('transformNormalByInverseViewMatrix(transformedNormal,viewMatrix)');
+ expect(three.ShaderChunk.shadowmap_vertex).toContain('transformNormalByInverseViewMatrix( transformedNormal, viewMatrix )');
+ expect(value.vertexShader.indexOf('#include <defaultnormal_vertex>')).toBeLessThan(value.vertexShader.indexOf('vec3 exBakedWorldNormal'));
+ expect(value.fragmentShader).toContain('#include <normal_fragment_begin>');
+ expect(three.ShaderChunk.normal_fragment_begin).toContain('#ifdef FLAT_SHADED');
  expect(value.fragmentShader).toContain('unpackRGBAToDepth(texelFetch');
  expect(value.fragmentShader).toContain('#ifndef USE_SHADOWMAP\n#if UNROLLED_LOOP_INDEX == 2');
  expect(value.fragmentShader).toContain('#ifndef USE_SHADOWMAP\n#if UNROLLED_LOOP_INDEX == 1');

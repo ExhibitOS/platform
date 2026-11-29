@@ -111,7 +111,7 @@ import { useCallback, useEffect, useRef, useState, useMemo, type ReactNode } fro
 import {
   materialPlanningCapacity, AssetScheduler, AssetReleaseUnconfirmedError, minimumDetailPending, minimumRoomInterest, minimumFootprintVisible,
   MemoryAssetCache,
-  fetchVerifiedAsset,isVerifiedPublicationGlb,
+  fetchVerifiedAsset,isVerifiedPublicationGlb,isVerifiedPublicationShadowAsset,
   checkImageDecode,
   prioritizePlacements,
   selectAssetVariant, detailScreenBounds, detailDemand, DetailTransition, ArtworkAttention, artworkDemandContext, nearbyPreparation, displayedDetailReclamation, settleAssetGeneration, authoredImagePair, selectedImageDetail, stagingHayesDetailBudget, imageFullDecodeCeiling, AssetPeakBudget, retainEncodedBuffer, assetDecodeReserve, textureResidentBytes, geometryResidentBytes,
@@ -2106,6 +2106,14 @@ export function GeometryPreview({
             });
             resources.push(geometry, material);
             object = new three.Mesh(geometry, material);
+            // The ordinary plane is opaque in the depth pass (no blending,
+            // alpha test or alpha map). Bind the exact primary PNG and the
+            // issued frame footprint before enrolling this placement.
+            if(bakedPlacementAssets&&publicSource&&canonicalImageFootprint&&inventory.mime==='image/png'&&
+              inventory.id===artwork.primaryAssetId&&await isVerifiedPublicationShadowAsset(bytes,{
+                publicationId:publicSource.publicationId,revisionSha256:publicSource.revisionSha256,
+                assetId:inventory.id,sha256:inventory.sha256,bytes:inventory.bytes,
+              },'image/png').catch(()=>false)&&!signal.aborted)verifiedPlacementAsset=inventory.id;
             decodeBackingReleased=true;
           } else if(gpuRepresentation){
             const variant=displayVariant(artwork,inventory.id);
@@ -2397,8 +2405,10 @@ export function GeometryPreview({
           for(const placement of document.placements){
             const id=placement.id.toLowerCase(),group=placements.get(id),room=rooms.get(placement.roomId.toLowerCase());
             const art=arts.find(artwork=>artwork.revisionId===placement.artworkRevisionId);
-            const asset=art?.assets.find(member=>member.id===placement.assetId&&member.id===art.primaryAssetId&&member.mime==='model/gltf-binary');
-            if(!art||!asset||!group||!room||art.artworkType==='image')continue;
+            const image=art?.artworkType==='image';
+            const mime=image?'image/png':'model/gltf-binary';
+            const asset=art?.assets.find(member=>member.id===placement.assetId&&member.id===art.primaryAssetId&&member.mime===mime);
+            if(!art||!asset||!group||!room||image&&!frameImageFootprintForArtwork(document,art))continue;
             const observation=observeStaticShadowPlacement(three,group,room,model,()=>{
               if(artworkReleaseFailure||publicDisplayStopped)return 'failed';
               if(pending.has(art.revisionId))return 'deferred';
@@ -2408,7 +2418,7 @@ export function GeometryPreview({
             shadowPlacements.set(id,observation);
             const key=`placement/${id}/artwork`;
             shadowDemandSources?.set(key,{identity:{key,artworkRevisionId:art.revisionId,assetId:asset.id,bytes:asset.bytes,sha256:asset.sha256},source:{art,asset}});
-            registerShadowRole({key,branch:'ordinary-primary-glb'},observation.read,observation.status);
+            registerShadowRole({key,branch:image?'ordinary-primary-png-plane':'ordinary-primary-glb'},observation.read,observation.status);
           }
         }
         const attention=new ArtworkAttention();
