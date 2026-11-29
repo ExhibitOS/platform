@@ -49,8 +49,13 @@ export async function exportNativeOrdinaryShadowStage(options){
  const {shadow,origin,publicationId,runtimeRoot,output,signal}=options;
  if(output!=='.'||!(signal instanceof AbortSignal)||typeof shadow?.current!=='function'||typeof shadow.observe!=='function')
   fail('STATIC_NATIVE_STAGE','output');
+ const {rootIdentity,observe,current:ownerCurrent}=shadow;
+ const current=()=>!signal.aborted&&ownerCurrent()===true;
+ const {ordinaryStageRootGuard}=await import('./local-static-publication-source.mjs');
+ const checkRoot=ordinaryStageRootGuard(rootIdentity,{cancelled:()=>!current()});
+ await checkRoot();
  return exportStaticPublication({origin,publicationId,runtimeRoot,output,signal,
-  [nativeStage]:true,[nativeOrdinaryShadow]:shadow});
+  [nativeStage]:true,[nativeOrdinaryShadow]:{rootIdentity:{...rootIdentity},current,observe,checkRoot}});
 }
 /** Optional local-owner diagnostic. Ordinary and public export stay live. */
 export async function exportNativeRoomIndirect(options){
@@ -131,12 +136,12 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
  const optionalPaths=new Set(optionalFiles.map(file=>file.artifactPath));
  const optionalAncestors=new Set(optionalFiles.flatMap(file=>{const parts=file.artifactPath.split('/');return parts.slice(0,-1).map((_,i)=>parts.slice(0,i+1).join('/'));}).filter(path=>!requiredPaths.some(file=>file.startsWith(path+'/'))));
  let target,temporary;
- if(directStage){if(output!=='.')fail('STATIC_NATIVE_STAGE','output');const stat=await lstat('.');if(!stat.isDirectory()||stat.isSymbolicLink()||(await readdir('.')).length)fail('STATIC_NATIVE_STAGE','output');target='.';temporary='.';}
+ if(directStage){if(output!=='.')fail('STATIC_NATIVE_STAGE','output');if(shadow)await shadow.checkRoot();const stat=await lstat('.');if(!stat.isDirectory()||stat.isSymbolicLink()||(await readdir('.')).length)fail('STATIC_NATIVE_STAGE','output');target='.';temporary='.';}
  else{target=resolve(output);const parent=dirname(target);try{await lstat(target);fail("STATIC_OUTPUT_EXISTS",target);}catch(e){if(e.code!=="ENOENT")throw e;}
  const parentStat=await lstat(parent);if(!parentStat.isDirectory()||parentStat.isSymbolicLink())fail("STATIC_OUTPUT_PARENT",parent);
  temporary=join(parent,`.static-export-${randomUUID()}`);await mkdir(temporary,{mode:0o700});}
  const stagePath=path=>{if(!safeStaticPath(path))fail('STATIC_ASSET_PATH',path);return directStage?path:join(temporary,path);};
- const files=new Map(),assetIndex=[],resourceIndex=[],noticeIndex=[];const put=async(path,bytes)=>{signal?.throwIfAborted();if(!safeStaticPath(path)||files.has(path))fail("STATIC_PATH_COLLISION",path);assertStaticBudget(path,bytes.length,files.size);const destination=stagePath(path);await mkdir(dirname(destination),{recursive:true});await writeFile(destination,bytes,{flag:"wx",mode:0o600});signal?.throwIfAborted();files.set(path,{bytes:bytes.length,sha256:sha(bytes)});};
+ const files=new Map(),assetIndex=[],resourceIndex=[],noticeIndex=[];const put=async(path,bytes)=>{signal?.throwIfAborted();if(!safeStaticPath(path)||files.has(path))fail("STATIC_PATH_COLLISION",path);assertStaticBudget(path,bytes.length,files.size);const destination=stagePath(path);if(shadow)await shadow.checkRoot();await mkdir(dirname(destination),{recursive:true});if(shadow)await shadow.checkRoot();await writeFile(destination,bytes,{flag:"wx",mode:0o600});signal?.throwIfAborted();files.set(path,{bytes:bytes.length,sha256:sha(bytes)});};
  try{
  if(raw.materialMapBatch!==undefined){
   if(!material||!raw.materialMapBatch||Object.keys(raw.materialMapBatch).join(',')!=='url'||raw.materialMapBatch.url!==`/api/v1/publications/${publicationId}/material-maps`)fail('STATIC_WORKSPACE_MATERIAL','publication.json');
@@ -277,8 +282,7 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
  if(shadow){
   const {verifiedOrdinaryBaseStage,finalizeOrdinaryStaticShadowStage}=await import('./local-static-publication-source.mjs');
   const {prepareOrdinaryStaticShadowOutput}=await import('@exhibitos/studio-contract');
-  const {rootIdentity,current:ownerCurrent,observe}=shadow;
-  const current=()=>!signal.aborted&&ownerCurrent();
+  const {rootIdentity,current,observe,checkRoot}=shadow;
   if(!current())fail('STATIC_NATIVE_STAGE','output');
   const stage=await verifiedOrdinaryBaseStage({
    rootIdentity,publicationId,revisionSha256:receipt.revisionSha256,
@@ -294,6 +298,10 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
   },plan);
   if(preparation.status!=='ready')fail('STATIC_NATIVE_SHADOW_RESULT','output');
   const closure=await finalizeOrdinaryStaticShadowStage(stage,preparation,current);
+  // Check again after all potentially slow stage writes and hashing. Native
+  // still has to fence the saved owner/head and its final exclusive promotion.
+  await checkCurrentPublication();
+  await checkRoot();
   const {manifestSha256,files,bytes}=closure;
   return {receipt:{...receipt,manifestSha256,files,bytes},shadow:closure};
  }

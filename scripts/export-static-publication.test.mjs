@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile,mkdtemp,mkdir,writeFile,lstat,readdir,rm,symlink,truncate,copyFile,realpath } from "node:fs/promises";
+import { readFile,mkdtemp,mkdir,writeFile,lstat,readdir,rm,symlink,truncate,copyFile,realpath,stat } from "node:fs/promises";
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {pathToFileURL} from "node:url";
 import { tmpdir } from "node:os";
 import { join,dirname } from "node:path";
@@ -12,6 +14,30 @@ import { exportNativeRoomIndirect,exportStaticPublication,exportStaticStudioDemo
 
 test('rejects an arbitrary cover companion before fetching or writing',async()=>{
  let fetched=false;await assert.rejects(exportStaticPublication({coverCompanion:'../external',fetcher:async()=>{fetched=true;}}),/STATIC_COVER_COMPANION/);assert.equal(fetched,false);
+});
+test('the private ordinary shadow wrapper rejects the wrong cwd before publication reads or stage mutation',async t=>{
+ const cwd=await mkdtemp(join(tmpdir(),'exhibitos-wrong-shadow-cwd-'));
+ t.after(()=>rm(cwd,{recursive:true,force:true}));
+ const {dev,ino}=await stat(cwd,{bigint:true});
+ const url=new URL('./export-static-publication.mjs',import.meta.url).href;
+ const child=async()=>{
+  const [url,device,inode]=process.argv.slice(1);
+  const assert=(await import('node:assert/strict')).default;
+  const {readdir}=await import('node:fs/promises');
+  const {exportNativeOrdinaryShadowStage}=await import(url);
+  let fetched=false,observed=false;
+  globalThis.fetch=async()=>{fetched=true;throw Error('unexpected fetch');};
+  await assert.rejects(exportNativeOrdinaryShadowStage({
+   origin:'http://127.0.0.1:9',publicationId:'625618bf-8b63-448c-abd6-08f1bb7dd68e',runtimeRoot:'.',
+   output:'.',signal:new AbortController().signal,
+   shadow:{rootIdentity:{device,inode},current:()=>true,observe:async()=>{observed=true;}},
+  }),/REFRESH_SOURCE_INVALID/);
+  assert.equal(fetched,false);
+  assert.equal(observed,false);
+  assert.deepEqual(await readdir('.'),[]);
+ };
+ await promisify(execFile)(process.execPath,['--input-type=module','-e','await ('+child.toString()+')()',
+  url,BigInt.asUintN(64,dev).toString(),BigInt.asUintN(64,ino+1n).toString()],{cwd,timeout:10000});
 });
 import {FLOOR_TEXTURE_FILES,FLOOR_TEXTURE_PACKS,floorTextureFiles,floorTextureNotice,furnishingCatalogueEntry,applyBenchCommand,applyFurnishingCommand,furnishingsFor,readStaticRoomIndirect,verifyStaticRoomIndirectEmitters,verifyStaticRoomIndirectTexture} from '@exhibitos/studio-contract';
 import {SURFACE_MATERIAL_FILES,SURFACE_MATERIAL_PACKS} from '@exhibitos/spec/surface-material-resources';

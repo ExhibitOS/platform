@@ -53,6 +53,20 @@ const exactKeys=(value,keys)=>value&&typeof value==='object'&&Object.keys(value)
 // Paths have passed the ASCII-only safe check before applying this reservation.
 const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()===shadowNamespace;
 
+/** Reusable admission for the exact Native-borrowed cwd before reads or writes. */
+export function ordinaryStageRootGuard(rootIdentity,{cancelled=()=>false}={}){
+ if(!exactKeys(rootIdentity,['device','inode']))fail();
+ const {device,inode}=rootIdentity;
+ if(!uint64(device)||!uint64(inode))fail();
+ return async()=>{
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+  const stat=await lstat('.',{bigint:true});
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+  if(!stat.isDirectory()||(stat.mode&0o777n)!==0o700n||stat.uid!==BigInt(process.geteuid())||
+      BigInt.asUintN(64,stat.dev).toString()!==device||BigInt.asUintN(64,stat.ino).toString()!==inode)fail();
+ };
+}
+
 /** Verify the complete base of a Native-owned ordinary export. The owner
  * starts a dedicated worker in the held stage directory and keeps all writers
  * stopped until these reads close. Use only relative paths inside that cwd.
@@ -60,18 +74,9 @@ const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()===shadowNamesp
 export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}){
  if(!exactKeys(request,['rootIdentity','sourceManifestSha256','indexSha256','publicationId','revisionSha256']))fail();
  const {rootIdentity,sourceManifestSha256,indexSha256,publicationId,revisionSha256}=request;
- if(!exactKeys(rootIdentity,['device','inode']))fail();
- const {device,inode}=rootIdentity;
- if(!uint64(device)||!uint64(inode)||
-     typeof publicationId!=='string'||!publicationId||
+ if(typeof publicationId!=='string'||!publicationId||
      ![sourceManifestSha256,indexSha256,revisionSha256].every(value=>typeof value==='string'&&sha.test(value)))fail();
- const checkRoot=async()=>{
-  if(cancelled())throw Error('REFRESH_CANCELLED');
-  const stat=await lstat('.',{bigint:true});
-  if(cancelled())throw Error('REFRESH_CANCELLED');
-  if(!stat.isDirectory()||(stat.mode&0o777n)!==0o700n||stat.uid!==BigInt(process.geteuid())||
-      BigInt.asUintN(64,stat.dev).toString()!==device||BigInt.asUintN(64,stat.ino).toString()!==inode)fail();
- };
+ const checkRoot=ordinaryStageRootGuard(rootIdentity,{cancelled});
  const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
  const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedShadowPath);
  const {entries,read,manifest,manifestBytes,total}=await verifyBase();
