@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
+import type {StaticSpotGeometryPolicy} from '@exhibitos/studio-contract';
 import type {PublicPublication} from '../publication-client';
 import {verifiedStaticShadowPublication} from '../static-publication-source';
 import {observeMountedShadowDraws,type ObservedRole} from './static-shadow-mounted-draws';
@@ -9,7 +10,6 @@ import type {ObservedShadowLight,ObservedShadowOptics} from './static-shadow-opt
 import type {StaticShadowRealization} from './static-shadow-realization';
 
 type View = NonNullable<ReturnType<typeof createStaticShadowSpotView>>;
-type Bounds = NonNullable<ReturnType<View['bounds']>>;
 type DepthInput = Parameters<typeof renderOwnedStaticShadowDepth>[3];
 type Coverage = Pick<DepthInput['coverage'],'status'|'casters'|'outsideCasters'> &
   Pick<Parameters<View['clipFromWorld']>[0],'near'|'far'> & {
@@ -32,8 +32,8 @@ export type MountedStaticShadowDepthRequest = Readonly<{
   basis:Parameters<typeof createStaticShadowSpotView>[3];
   projection:Parameters<View['clipFromWorld']>[0];
   coverage:Coverage & {clipFromWorld:readonly number[]};
-  // Bound by the independently approved Server policy, including its guards.
-  classify:(keys:readonly string[],bounds:Bounds)=>Coverage|undefined;
+  // The same independently approved guarded triangle classifier is used here and in planning.
+  geometryPolicy:StaticSpotGeometryPolicy;
   limits:Pick<DepthInput,'width'|'height'|'maxDigestBytes'|'driverAllowanceBytes'> &
     {maxScalars:number;maxReferences:number};
   // Synchronous borrow. The consumer must copy into its own budget before return.
@@ -44,6 +44,17 @@ export type MountedStaticShadowDepthRequest = Readonly<{
 
 const sameArray = (left:ArrayLike<unknown>,right:ArrayLike<unknown>) =>
   left.length===right.length&&Array.prototype.every.call(left,(value:unknown,index:number)=>value===right[index]);
+
+export function matchMountedStaticShadowOptics(
+  actual:ObservedShadowOptics|undefined, expected:MountedStaticShadowDepthRequest['optics'],
+){
+  return !!actual&&actual.lights.length===expected.lights.length&&actual.links.length===expected.links.length&&
+    actual.lights.every(({key,kind,support,participates},i)=>{
+      const row=expected.lights[i]!;
+      return key===row.key&&kind===row.kind&&support===row.support&&participates===row.participates;
+    })&&actual.links.every(({openingIds,surfaceIds},i)=>sameArray(openingIds,expected.links[i]!.openingIds)&&
+      sameArray(surfaceIds,expected.links[i]!.surfaceIds));
+}
 
 function sameDraws(left:readonly ObservedRole[],right:readonly ObservedRole[]) {
   return left.length===right.length&&left.every((role,index)=>{
@@ -65,22 +76,17 @@ export async function captureMountedStaticShadowDepth<T extends PublicPublicatio
   publication:PublicPublication|undefined,document:T,quality:MountedStaticShadowDepthRequest['quality'],
   request:MountedStaticShadowDepthRequest,
 ) {
-  const {signal:requestSignal,current:requestCurrent,consume,sourceFor,classify,nonblocking}=request;
-  const {source,quality:requestedQuality,optics,expected,spot,basis,projection,coverage,limits}=structuredClone({
+  const {signal:requestSignal,current:requestCurrent,consume,sourceFor,nonblocking}=request;
+  const {source,quality:requestedQuality,optics,expected,spot,basis,projection,coverage,limits,geometryPolicy}=structuredClone({
     source:request.source,quality:request.quality,optics:request.optics,expected:request.expected,spot:request.spot,
-    basis:request.basis,projection:request.projection,coverage:request.coverage,limits:request.limits,
+    basis:request.basis,projection:request.projection,coverage:request.coverage,limits:request.limits,geometryPolicy:request.geometryPolicy,
   });
   const proof=verifiedStaticShadowPublication(publication,document,source);
   if(!proof||requestedQuality!==quality)return;
   const signal=AbortSignal.any([requestSignal,owner.signal]);
   const readOptics=()=>{
     const actual=realization.readOptics();
-    if(actual?.lights.length===optics.lights.length&&actual.links.length===optics.links.length&&
-      actual.lights.every(({key,kind,support,participates},i)=>{
-        const row=optics.lights[i]!;
-        return key===row.key&&kind===row.kind&&support===row.support&&participates===row.participates;
-      })&&actual.links.every(({openingIds,surfaceIds},i)=>sameArray(openingIds,optics.links[i]!.openingIds)&&
-        sameArray(surfaceIds,optics.links[i]!.surfaceIds)))return actual;
+    if(matchMountedStaticShadowOptics(actual,optics))return actual;
   };
   const current=()=>!signal.aborted&&owner.current()&&requestCurrent()&&proof.current()&&!!readOptics();
   if(!current())return;
@@ -88,7 +94,10 @@ export async function captureMountedStaticShadowDepth<T extends PublicPublicatio
   const contentCurrent=await proof.pinContent();
   const {width,height,maxScalars,maxReferences,maxDigestBytes,driverAllowanceBytes}=limits;
   if(!contentCurrent?.()||!current()||!Number.isSafeInteger(maxScalars)||maxScalars<1||
-    !Number.isSafeInteger(8*maxScalars)||width/height!==projection.projectionAspect)return;
+    !Number.isSafeInteger(8*maxScalars)||width/height!==projection.projectionAspect||
+    geometryPolicy.projectionAspect!==projection.projectionAspect||
+    geometryPolicy.projectionHalfAngle!==projection.projectionHalfAngle||
+    geometryPolicy.beamHalfAngle!==spot.angle)return;
   const view=createStaticShadowSpotView(three,()=>readOptics()?.lights.find(row=>row.key===spot.key),spot,basis);
   if(!view)return;
   // At most two sets of exact CPU draw copies coexist around the async digest/fence.
@@ -123,8 +132,7 @@ export async function captureMountedStaticShadowDepth<T extends PublicPublicatio
       }
     }
     const keys=draws.map(draw=>draw.key);
-    const bounds=view.bounds(draws,maxReferences);
-    const planned=bounds&&classify(keys,bounds);
+    const planned=view.coverage(keys,draws,geometryPolicy,maxReferences);
     if(planned?.status!=='covered'||coverage.status!=='covered'||planned.near!==coverage.near||
       planned.far!==coverage.far||planned.near!==projection.near||planned.far!==projection.far||
       !sameArray(planned.casters,coverage.casters)||!sameArray(planned.outsideCasters,coverage.outsideCasters)||
