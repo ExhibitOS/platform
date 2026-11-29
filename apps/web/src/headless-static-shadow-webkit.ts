@@ -12,7 +12,7 @@ type Source=ShadowCapturePlan['depth']['source'];
 const sameSource=(expected:Source,actual:Source)=>expected.publicationId===actual.publicationId&&
   expected.revisionSha256===actual.revisionSha256&&expected.indexSha256===actual.indexSha256&&expected.bodySha256===actual.bodySha256;
 
-async function readOwnerManifest(path:string,limit:number,signal:AbortSignal) {
+export async function readOwnerManifest(path:string,limit:number,signal:AbortSignal) {
   if(path!=='static-export-manifest.json'||!Number.isSafeInteger(limit)||limit<1||limit>2*mib)
     throw Error('STATIC_SHADOW_WK_MEMBER');
   const response=await fetch('/static-export-manifest.json',{credentials:'same-origin',cache:'no-store',redirect:'error',signal});

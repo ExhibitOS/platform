@@ -131,15 +131,22 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
     release();
   };
   try{
-    const stageFetch=ownedStaticShadowStageFetch(signal,current);
+    let stageReadFailed=false;
+    const stageFetch=ownedStaticShadowStageFetch(signal,current,()=>{stageReadFailed=true;});
+    const verifyStageRead=()=>{
+      signal.throwIfAborted();
+      if(!current()||stageReadFailed)throw Error('STATIC_SHADOW_CAPTURE_SOURCE_UNAVAILABLE');
+    };
     const publication=await loadOwnedStaticShadowCapturePublication(stageFetch);
     const source=Object.freeze({...plan.depth.source});
-    if(!current())return;
+    verifyStageRead();
     const base=await openPrivateStaticShadowCompanions(publication,source,plan.baseManifestSha256,
       {signal,current,read:(path,maxBytes,readSignal)=>owner.read(path,maxBytes,readSignal)});
-    if(base?.status!=='absent'||!current())return;
+    verifyStageRead();
+    if(base?.status!=='absent')throw Error('STATIC_SHADOW_CAPTURE_BASE_UNVERIFIED');
     const binding=await captureWitnesses(plan,publication.exhibition,current);
-    if(!binding||!current())return;
+    verifyStageRead();
+    if(!binding)return;
     const local=publication.local!;
     const {budget}=selectedExhibitionViewerBudget(publication.exhibition,plan.depth.quality==='compact'?'compact':'desktop',{
       deviceMemory:(navigator as Navigator & {deviceMemory?:number}).deviceMemory,
@@ -193,7 +200,8 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
       staticShadowRealization={realization}/>));
     const outcome=await settled;
     if(outcome==='unconfirmed')throw Error('STATIC_SHADOW_CAPTURE_RELEASE_UNCONFIRMED');
-    if(outcome!=='complete'||!current()||!pixels)return;
+    verifyStageRead();
+    if(outcome!=='complete'||!pixels)return;
     transferred=true;
     return {source,manifestSha256:plan.baseManifestSha256,quality:request.quality,
       light:request.spot.key,width,height,pixels,close};
