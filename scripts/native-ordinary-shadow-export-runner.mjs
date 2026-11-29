@@ -34,6 +34,7 @@ function createReceiver(input,signal,abort){
   if(request.length===undefined){
    const header=input.read(4);
    if(header===null)return;
+   if(header.length!==4){header.fill(0);abort();return;}
    const length=header.readUInt32BE(0);
    if(!positive(length,request.limit)||request.expected!==undefined&&length!==request.expected){
     abort();
@@ -43,6 +44,7 @@ function createReceiver(input,signal,abort){
   }
   const bytes=input.read(request.length);
   if(bytes===null)return;
+  if(bytes.length!==request.length){bytes.fill(0);abort();return;}
   pending=undefined;
   request.resolve(bytes);
  }

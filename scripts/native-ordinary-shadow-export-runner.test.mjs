@@ -87,3 +87,30 @@ test('rejects a wrong generation ACK, an extra frame, and owner EOF without fina
   assert.equal(f.sent.length,1);
  }
 });
+
+test('rejects EOF after any short frame header and destroys stdin',async()=>{
+ for(const length of [1,2,3]){
+  const f=fixture();await f.waitBase;
+  f.input.write(frame(ack).subarray(0,1));
+  f.input.end(frame(ack).subarray(1,length));
+  await assert.rejects(f.run,/STATIC_NATIVE_SHADOW_PROTOCOL/);
+  assert.equal(f.input.destroyed,true);
+  assert.equal(f.sent.length,1);
+ }
+});
+test('rejects short JSON and binary bodies at EOF before delivering them',async()=>{
+ const pixels=Buffer.from([1,2,3,4]),sha256=createHash('sha256').update(pixels).digest('hex');
+ const plan={inventory:{source},projectionPolicySha256:'e'.repeat(64),maxResources:1,maxResourceBytes:4,maxResourceTotalBytes:4};
+ const settled={...absence,status:'complete',plan,observation:{candidate:{source,version:1},resources:[{sha256,bytes:4}]}};
+ const shortJson=frame(absence);
+ shortJson.writeUInt32BE(shortJson.length-3);
+ const shortBinary=frame(pixels).subarray(0,-1);
+ for(const tail of [shortJson,Buffer.concat([frame(settled),shortBinary])]){
+  const f=fixture();await f.waitBase;
+  f.input.end(Buffer.concat([frame(ack),tail]));
+  await assert.rejects(f.run,/STATIC_NATIVE_SHADOW_PROTOCOL/);
+  assert.equal(f.input.destroyed,true);
+  assert.equal(f.observed,undefined);
+  assert.equal(f.sent.length,1);
+ }
+});
