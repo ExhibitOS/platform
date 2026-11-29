@@ -5,6 +5,7 @@ import {applyOwnedDepthVisibilityShader,type ReceiverShaderSlot} from './static-
 import {hasDiffuseFloorReferenceEnvironmentHook} from './render-quality';
 import {completeDetailCommands} from './detail-command-completion';
 import {AssetReleaseUnconfirmedError} from './loading';
+import {ownStaticShadowReceiverFrames} from './static-shadow-receiver-frame';
 
 type Quality = 'detailed'|'compact';
 type Light = Parameters<typeof resolveDirectLightSlots>[3][number];
@@ -285,4 +286,23 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   }finally{
     if(!installed)await retire();
   }
+}
+
+
+/** Install the resources and hand the ordinary render loop a fail-closed
+ * frame switch. The caller supplies independently bound input and flushes
+ * the live pass whenever beforeFrame returns false. */
+export async function installOwnedStaticShadowReceiverFrames(
+  ...[three,renderer,scene,camera,owner,input,live,reportUnconfirmed]:[
+    ...Parameters<typeof installOwnedStaticShadowReceivers>,
+    live:Parameters<typeof ownStaticShadowReceiverFrames>[0],
+    reportUnconfirmed:Parameters<typeof ownStaticShadowReceiverFrames>[3],
+  ]
+) {
+  const receiver=await installOwnedStaticShadowReceivers(three,renderer,scene,camera,owner,input);
+  if(!receiver)return;
+  return ownStaticShadowReceiverFrames(live,{
+    prepareFrame:()=>receiver.prepareFrame(scene,camera),
+    dispose:receiver.dispose,
+  },()=>{renderer.compile(scene,camera);},reportUnconfirmed);
 }

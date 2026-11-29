@@ -6,6 +6,7 @@ import {INSTALLATION_NAMESPACE as N} from '@exhibitos/studio-contract';
 import {installDecor} from './installation-renderer';
 import {createStaticShadowRealization} from './viewer/static-shadow-realization';
 import {registerInstallationShadowRoles} from './viewer/static-shadow-installations';
+import {staticShadowMountedRoleIdentity} from './viewer/static-shadow-mounted-role-identity';
 const id='aaaaaaaa-0000-4000-8000-000000000001',revision='aaaaaaaa-0000-4000-8000-000000000002',pose=()=>({position:[0,0,0],rotation:[0,0,0,1],scale:[1,1,1]}),material={preset:'paint',color:'#FFFFFF',roughness:.7,metalness:0};
 function fixture(matWidth=.04){const doc={rooms:[{id:revision,dimensions:{width:3000,height:10,depth:20},transform:pose()}],artworks:[{revisionId:revision,artworkType:'image',dimensions:{width:2,height:1},transform:pose()}],placements:[{id,roomId:revision,artworkRevisionId:revision,transform:{...pose(),position:[0,1.5,-3]}}],extensions:{[N]:{version:1,placements:[{placementId:id,pedestal:{kind:'box',position:[2,0,0],yaw:0,dimensions:{width:1,depth:1,height:.8},material},frame:{kind:'flat',borderWidth:.1,thickness:.02,depth:.02,gap:0,matWidth,matColor:'#EEEEEE',material}}]}}} as unknown as Exhibition;const room=new three.Group(),asset=new three.Group();room.add(asset);return {doc,room,asset,decor:installDecor(three,doc,new Map([[revision,room]]))};}
 const positions=(mesh:three.Object3D)=>Array.from((mesh as three.Mesh).geometry.getAttribute('position').array);
@@ -32,6 +33,12 @@ test('shadow roles retain the actual frame and stock pedestal batches separately
  const scope=createStaticShadowRealization(doc,[frameRole,pedestalRole],()=>true);
  registerInstallationShadowRoles(three,model,decor,new Set(),scope.attach(doc,()=>true)!);
  expect(scope.read()).toEqual([{...frameRole,roots:frames},{...pedestalRole,roots:decor.pedestals.get(id)}]);
+ const source={publicationId:id,revisionSha256:'a'.repeat(64),indexSha256:'b'.repeat(64),bodySha256:'c'.repeat(64)};
+ expect(staticShadowMountedRoleIdentity(doc,source,frameRole))
+   .toEqual(['ordinary-static-shadow-installation',source,frameRole.key,frameRole.branch]);
+ expect(staticShadowMountedRoleIdentity(doc,source,pedestalRole))
+   .toEqual(['ordinary-static-shadow-installation',source,pedestalRole.key,pedestalRole.branch]);
+ expect(staticShadowMountedRoleIdentity(doc,source,{...pedestalRole,branch:'catalogue-pedestal'})).toBeUndefined();
  const extra=new three.Mesh();group.add(extra);
  expect(scope.read()).toBeUndefined();
  group.remove(extra);group.visible=false;

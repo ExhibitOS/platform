@@ -5,6 +5,7 @@ import {GeometryPreview} from './GeometryPreview';
 import {loadStaticPublication,verifiedStaticShadowPublication} from './static-publication-source';
 import {selectedExhibitionViewerBudget} from './viewer/exhibition-budget';
 import {createStaticShadowRealization} from './viewer/static-shadow-realization';
+import {staticShadowMountedRoleIdentity} from './viewer/static-shadow-mounted-role-identity';
 import type {StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {MountedStaticShadowDepthRequest} from './viewer/static-shadow-mounted-depth';
 import {openPrivateStaticShadowCompanions} from './viewer/private-static-shadow-companions';
@@ -29,7 +30,7 @@ type ShadowCaptureOwner=Readonly<{
   read:Parameters<typeof openPrivateStaticShadowCompanions>[3]['read'];
 }>;
 
-async function captureWitnesses(plan:ShadowCapturePlan,current:()=>boolean) {
+async function captureWitnesses(plan:ShadowCapturePlan,document:Document,current:()=>boolean) {
   if(!plan.roles.length||plan.roles.length>512||plan.depth.expected.length!==plan.roles.length||
     plan.artwork.length>plan.roles.length)return;
   const artwork=new Map<string,StaticShadowArtworkRole>();
@@ -55,7 +56,11 @@ async function captureWitnesses(plan:ShadowCapturePlan,current:()=>boolean) {
       identity=['ordinary-static-shadow-artwork',plan.depth.source,key,branch,
         asset.artworkRevisionId,asset.assetId,asset.bytes,asset.sha256];
       artwork.delete(key);
-    }else return;
+    }else{
+      const authored=asset===undefined?staticShadowMountedRoleIdentity(document,plan.depth.source,role):undefined;
+      if(!authored)return;
+      identity=authored;
+    }
     for(const draw of expected.draws){
       if(!draw?.key||drawKeys.has(draw.key)||draw.casts!==true||drawKeys.size>=8192)return;
       drawKeys.add(draw.key);
@@ -108,7 +113,7 @@ export async function captureOwnedExportShadow(input:ShadowCapturePlan,owner:Sha
     const base=await openPrivateStaticShadowCompanions(publication,source,plan.baseManifestSha256,
       {signal,current,read:(path,maxBytes,readSignal)=>owner.read(path,maxBytes,readSignal)});
     if(base?.status!=='absent'||!current())return;
-    const binding=await captureWitnesses(plan,current);
+    const binding=await captureWitnesses(plan,publication.exhibition,current);
     if(!binding||!current())return;
     const local=publication.local!;
     const {budget}=selectedExhibitionViewerBudget(publication.exhibition,plan.depth.quality==='compact'?'compact':'desktop',{
