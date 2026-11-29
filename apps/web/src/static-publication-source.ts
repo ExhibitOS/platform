@@ -205,7 +205,7 @@ async function verifiedIndex(expected:string|undefined,base="",signal?:AbortSign
  if(await hash(bytes)!==expected)throw Error("STATIC_INDEX_HASH");
  const index=parseStaticJson(bytes) as StaticIndex;onVerifiedSize?.(bytes.length);return index;
 }
-async function loadVerifiedStaticPublication(previousIndex?: string):Promise<{publication:PublicPublication;index:StaticIndex}>{
+async function loadVerifiedStaticPublication(previousIndex?: string,attachPrivateShadows=true):Promise<{publication:PublicPublication;index:StaticIndex}>{
  const archive=previousIndex&&/^[a-f0-9]{64}$/.test(previousIndex)?`/private-copy-bases/${previousIndex}`:"";
  const ownedIndexMeta=previousIndex===undefined?document.querySelector<HTMLMetaElement>('meta[name="exhibitos-static-index"]'):undefined;
  const expectedIndex=previousIndex??ownedIndexMeta?.content;
@@ -305,7 +305,7 @@ async function loadVerifiedStaticPublication(previousIndex?: string):Promise<{pu
        if(await hash(new TextEncoder().encode(canonical))!==revisionSha256||!shadowCurrent())return;
        return ()=>shadowCurrent()&&freezeCanonical(exhibition)===canonical;
      }});
-   if(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
+   if(attachPrivateShadows&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
      await import('./viewer/private-static-shadow-companions')
        .then(({attachNativeStaticShadowCompanions})=>attachNativeStaticShadowCompanions(publication,shadowSource))
        .catch(()=>undefined);
@@ -318,3 +318,8 @@ async function loadVerifiedStaticPublication(previousIndex?: string):Promise<{pu
  return {publication,index};
 }
 export async function loadStaticPublication(previousIndex?:string):Promise<PublicPublication>{return (await loadVerifiedStaticPublication(previousIndex)).publication;}
+
+/** The held base stage serves only its sealed export, before any bake exists. */
+export async function loadOwnedStaticShadowCapturePublication():Promise<PublicPublication>{
+ return (await loadVerifiedStaticPublication(undefined,false)).publication;
+}

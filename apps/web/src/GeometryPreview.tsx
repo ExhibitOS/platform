@@ -604,6 +604,8 @@ export function GeometryPreview({
         alpha: false,
         preserveDrawingBuffer: true,
       });
+      if(staticShadowRealization)
+        release=()=>retirePublicGpuProbeRenderer(renderer,buildSettled,()=>completeDetailCommands(renderer.getContext() as WebGL2RenderingContext));
       renderer.setPixelRatio(
         Math.min(devicePixelRatio, viewerBudget?.maxPixelRatio ?? 2),
       );
@@ -1566,7 +1568,9 @@ export function GeometryPreview({
           await Promise.allSettled([materialWork,environmentWork,...catalogSettled]);
           disposeArtworkWork();
           await retireArtworkResources(owned);
-          renderer.dispose();renderer.forceContextLoss();
+          if(staticShadowRealization)
+            await retirePublicGpuProbeRenderer(renderer,Promise.resolve(),()=>completeDetailCommands(renderer.getContext() as WebGL2RenderingContext));
+          else {renderer.dispose();renderer.forceContextLoss();}
         });
       };
       mapPoseRefresh.current=publishMapPose;
@@ -4335,6 +4339,8 @@ export function GeometryPreview({
       resizeAction.current = null;
       abort.abort();
       artworkRetirement.current=joinArtworkRetirement(previousArtworkRetirement,release);
+      if(staticShadowRealization)
+        staticShadowRealization.observeRendererRetirement(Promise.all([artworkRetirement.current,buildSettled]).then(()=>{}));
     };
   }, [referenceTone,
     sceneDocument,

@@ -27,6 +27,7 @@ export type MountedStaticShadowDepthRequest = Readonly<{
     links:ObservedShadowOptics['links'];
   }>;
   sourceFor:Parameters<typeof observeMountedShadowDraws>[3];
+  nonblocking?:ReadonlyMap<string,(roots:readonly Three.Mesh[])=>boolean>;
   spot:Parameters<typeof createStaticShadowSpotView>[2];
   basis:Parameters<typeof createStaticShadowSpotView>[3];
   projection:Parameters<View['clipFromWorld']>[0];
@@ -64,7 +65,7 @@ export async function captureMountedStaticShadowDepth<T extends PublicPublicatio
   publication:PublicPublication|undefined,document:T,quality:MountedStaticShadowDepthRequest['quality'],
   request:MountedStaticShadowDepthRequest,
 ) {
-  const {signal:requestSignal,current:requestCurrent,consume,sourceFor,classify}=request;
+  const {signal:requestSignal,current:requestCurrent,consume,sourceFor,classify,nonblocking}=request;
   const {source,quality:requestedQuality,optics,expected,spot,basis,projection,coverage,limits}=structuredClone({
     source:request.source,quality:request.quality,optics:request.optics,expected:request.expected,spot:request.spot,
     basis:request.basis,projection:request.projection,coverage:request.coverage,limits:request.limits,
@@ -94,7 +95,21 @@ export async function captureMountedStaticShadowDepth<T extends PublicPublicatio
   const release=owner.reserve(8*maxScalars);
   if(!release)return;
   try{
-    const snapshot=()=>observeMountedShadowDraws(three,realization,renderer,sourceFor,maxScalars);
+    const snapshot=()=>{
+      const roles=realization.read();
+      if(!roles)return;
+      const physical:typeof roles[number][]=[];
+      let exclusions=0;
+      for(const role of roles){
+        const match=nonblocking?.get(role.key);
+        if(match){
+          if(!match(role.roots))return;
+          exclusions++;
+        }else physical.push(role);
+      }
+      if(exclusions!==(nonblocking?.size??0))return;
+      return observeMountedShadowDraws(three,{read:()=>physical},renderer,sourceFor,maxScalars);
+    };
     const observed=snapshot();
     if(!observed||observed.length!==expected.length)return;
     const draws=[];

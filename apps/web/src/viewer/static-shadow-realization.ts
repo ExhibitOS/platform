@@ -32,8 +32,16 @@ export function createStaticShadowRealization<T extends object>(
   const demand = artworkDemand && {signal:artworkDemand.signal,roles:artworkDemand.roles.map(role=>({...role}))};
   let demandResult: StaticShadowArtworkDemandResult | undefined;
   let projectionTaken = false;
+  let rendererRetirement:Promise<void>|undefined;
   const current = () => !refused && isCurrent() && leaseCurrent?.() === true;
   return {
+    observeRendererRetirement(retirement:Promise<void>){
+      rendererRetirement=retirement;
+    },
+    waitForRendererRetirement(){
+      if(!rendererRetirement)throw Error('STATIC_SHADOW_CAPTURE_RELEASE_UNCONFIRMED');
+      return rendererRetirement;
+    },
     attach(actualSource: T, mounted: () => boolean): RegisterStaticShadowRole | undefined {
       if (refused || leaseCurrent || actualSource !== source || !isCurrent() || !mounted()) {
         refused = true;
