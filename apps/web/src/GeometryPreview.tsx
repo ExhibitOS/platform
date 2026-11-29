@@ -62,7 +62,7 @@ import {surfaceTextureFor,materialFor} from '@exhibitos/studio-contract';
 import {floorFor,floorMaterial,validateStudioFloors,MATERIAL_NAMESPACE,type StudioMaterials} from '@exhibitos/studio-contract';
 import {surfacePanels as panels,wallFinishesFor} from '@exhibitos/studio-contract';
 import {installArchitecturalFinishes} from './architectural-finishes-renderer';
-import {observeStaticShadowRoots,type StaticShadowRealization} from './viewer/static-shadow-realization';
+import {createStaticShadowRealization,observeStaticShadowRoots,type StaticShadowRealization} from './viewer/static-shadow-realization';
 import {installPlaques,plaqueTextureReserve} from './plaque-renderer';
 import {createMapThumbnailRoster,mapThumbnailRosterReserve,type MapThumbnailSnapshot} from './viewer/map-thumbnail';
 import {publicThumbnailReserve,type createPublicThumbnailCache} from './viewer/public-thumbnail';
@@ -98,6 +98,8 @@ import {registerFurnishingShadowRoles} from './viewer/static-shadow-furnishings'
 import {registerShadowOptics} from './viewer/static-shadow-optics';
 import {captureMountedStaticShadowDepth} from './viewer/static-shadow-mounted-depth';
 import {observeLiveShadowFrame} from './viewer/static-shadow-frame-observation';
+import {privateStaticShadowCompanions} from './viewer/private-static-shadow-companions';
+import {attachOrdinaryStaticShadowPlayback,type OrdinaryStaticShadowPlaybackPlan} from './viewer/static-shadow-private-playback';
 import {planStaticShadowArtworkDemand,runStaticShadowArtworkDemand,type StaticShadowArtworkRole} from './viewer/static-shadow-artwork-demand';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 import {centerMetricModel,artifactMetricModel} from './viewer/metric-model.js';
@@ -164,7 +166,7 @@ export function GeometryPreview({
   viewerBudget,
   resourceBudget,
   onSceneSnapshotReady,
-  staticShadowRealization,
+  staticShadowRealization,staticShadowPlayback,
   suspendNavigation = false,
   onNavigationState,
   onCameraPose,
@@ -259,6 +261,7 @@ export function GeometryPreview({
   /** Editor host resource accounting; does not enable visitor navigation. */
   resourceBudget?: Pick<DeviceBudget,'maxCacheBytes'|'maxTransitionBytes'|'maxTextureSize'|'maxSceneTriangles'|'sceneAdmission'|'viewerPolicy'>;
   staticShadowRealization?: StaticShadowRealization<Document>;
+  staticShadowPlayback?: OrdinaryStaticShadowPlaybackPlan;
   onSceneSnapshotReady?:(source:{document:Document;capture:SceneSnapshotCapture;idle():boolean}|null)=>void;
   suspendNavigation?: boolean;
   onNavigationState?: (state: NavigationState) => void;
@@ -712,8 +715,13 @@ export function GeometryPreview({
       const reportSpaceLighting=()=>{renderer.domElement.dataset.spaceLighting=JSON.stringify({settings:spaceLighting??null,baselineIntensity:hemisphere.intensity,reflectionIntensity:scene.environment?scene.environmentIntensity:0,environmentReady:!!scene.environment,solarIntensity:sun.intensity});};
       reportSpaceLighting();
       scene.add(sun);
+      const playbackPlan=viewerBudget&&staticShadowPlayback?.publication===publicSource?.detailPublication&&staticShadowPlayback&&
+        !session&&!editingEnabled&&!staticShadowRealization&&privateStaticShadowCompanions(publicSource?.detailPublication,document)
+        ?staticShadowPlayback:undefined;
+      const mountedShadowRealization=staticShadowRealization??(playbackPlan&&createStaticShadowRealization(
+        document,playbackPlan.roles,()=>!disposed&&!gpuLost&&!abort.signal.aborted&&!playbackPlan.signal.aborted));
       const registerShadowRole=publicSource&&!session&&!editingEnabled
-        ? staticShadowRealization?.attach(document,()=>!disposed&&!gpuLost&&!abort.signal.aborted&&model.visible&&model.parent===scene)
+        ? mountedShadowRealization?.attach(document,()=>!disposed&&!gpuLost&&!abort.signal.aborted&&model.visible&&model.parent===scene)
         : undefined;
       const ownedArtworkDemand=registerShadowRole?staticShadowRealization?.artworkDemand():undefined;
       const editTargets=new Map<string,InstanceType<typeof three.Object3D>>();
@@ -919,7 +927,7 @@ export function GeometryPreview({
       const shadowOptics=registerShadowRole
         ? registerShadowOptics(three,document,scene,model,rooms,surfaces,scriptLights,sun,lightDetails.fixtures,fixtureGate,registerShadowRole)
         : undefined;
-      if(shadowOptics)staticShadowRealization?.observeOptics(shadowOptics.read);
+      if(shadowOptics)mountedShadowRealization?.observeOptics(shadowOptics.read);
       const reportFixtureSupport=()=>{renderer.domElement.dataset.lightFixtureSupport=JSON.stringify(fixtureGate.records());};
       reportFixtureSupport();
       const indirectSources=roomOnly&&!editingEnabled?verifiedRoomIndirect(publicSource?.detailPublication,document):undefined;
@@ -1148,6 +1156,24 @@ export function GeometryPreview({
       let inspectionPose: LivePose|undefined;
       let releaseLivePose = () => {};
       const inspectionDrawn=new Set<string>();
+      const playbackStartup=playbackPlan?new AbortController():undefined;
+      const playbackSignal=playbackPlan&&playbackStartup&&AbortSignal.any([abort.signal,playbackPlan.signal,playbackStartup.signal]);
+      let playbackDeadline:number|undefined;
+      let playbackPending=!!playbackPlan,firstPlaybackFrameHeld=!!playbackPlan;
+      let playbackFrame:Awaited<ReturnType<typeof attachOrdinaryStaticShadowPlayback>>;
+      let playbackWork:Promise<void>|undefined,playbackRetirement:Promise<void>|undefined;
+      const retirePlayback=()=>{
+        const held=playbackFrame;
+        playbackFrame=undefined;
+        if(held){
+          playbackRetirement=held.dispose();
+          void playbackRetirement.catch(()=>{});
+        }
+        return playbackRetirement;
+      };
+      let firstPresentedCamera:readonly number[]|undefined;
+      const originalOpacity=renderer.domElement.style.opacity;
+      if(firstPlaybackFrameHeld)renderer.domElement.style.opacity='0';
       const render = (restore=false) => {
         clearNativePose();
         syncSelectedFindBounds();
@@ -1174,18 +1200,46 @@ export function GeometryPreview({
           }
           workspaceTextures?.enforce();
           camera.updateMatrixWorld();plaques.update(camera);if(plaques.meshes.length)renderer.domElement.dataset.plaques=JSON.stringify(plaques.stats());
-          // Spot slots must reflect the shadow/map flags Three will sort for this frame.
-          if(ceilingFill?.hasUpperAngular)shadowPass.flush(camera);
-          ceilingFill?.prepare(camera);
-          contactShadows?.setView(camera);
-          if(!ceilingFill?.hasUpperAngular)shadowPass.flush(camera);
+          // A rejected baked frame returns live responsibility before either
+          // ordinary flush. Recheck after the pre-draw light preparation.
+          let baked=playbackFrame?.beforeFrame()===true;
+          if(baked){
+            ceilingFill?.prepare(camera);
+            contactShadows?.setView(camera);
+            baked=playbackFrame?.beforeFrame()===true;
+          }
+          if(!baked){
+            if(ceilingFill?.hasUpperAngular)shadowPass.flush(camera);
+            ceilingFill?.prepare(camera);
+            contactShadows?.setView(camera);
+            if(!ceilingFill?.hasUpperAngular)shadowPass.flush(camera);
+          }
           artworkDrawnInFrame = false;
+          let shadowTelemetry:ReturnType<typeof observeLiveShadowFrame>|undefined;
           try {
             if(diagnosticsEnabled()){
-              const frame=observeLiveShadowFrame(three,renderer,scene,()=>renderer.render(scene,camera));
-              canvas.dataset.liveShadowFrame=JSON.stringify(frame);
+              shadowTelemetry=observeLiveShadowFrame(three,renderer,scene,()=>renderer.render(scene,camera));
+              if(!playbackPending)canvas.dataset.liveShadowFrame=JSON.stringify(shadowTelemetry);
             }else renderer.render(scene,camera);
           }finally{shadowPass.afterRender();}
+          if(!galleryArtworkDrawn&&artworkDrawnInFrame&&!renderer.getContext().isContextLost())galleryArtworkDrawn=true;
+          const entranceCanPresent=!entranceReadiness||entranceModeRef.current==='enter'&&entrancePlanReady&&
+            entranceBytesReady()&&entranceTransfersVerified&&entranceAssetsAdmitted&&(!entranceNeedsArtwork||galleryArtworkDrawn);
+          if(firstPlaybackFrameHeld&&!playbackPending&&entranceCanPresent&&!publicDisplayStopped&&!renderer.getContext().isContextLost()){
+            firstPlaybackFrameHeld=false;
+            if(canvas.style.opacity==='0')canvas.style.opacity=originalOpacity;
+          }
+          if(playbackPlan&&shadowTelemetry&&!firstPlaybackFrameHeld&&entranceCanPresent&&canvas.isConnected&&
+            canvas.style.visibility!=='hidden'&&canvas.style.opacity!=='0'&&!canvas.ownerDocument.hidden&&
+            !canvas.closest('[hidden],[inert]')&&!renderer.getContext().isContextLost()){
+            const observed={mode:baked?'baked':'live',...shadowTelemetry};
+            if(!firstPresentedCamera){
+              firstPresentedCamera=[...camera.matrixWorld.elements];
+              canvas.dataset.firstPresentedShadowFrame=JSON.stringify(observed);
+            }else if(firstPresentedCamera.some((value,i)=>value!==camera.matrixWorld.elements[i])){
+              canvas.dataset.shadowFrameAfterCameraMotion??=JSON.stringify(observed);
+            }
+          }
           const poseFrame=nativeCameraPoseFrame.current,bridge=editingRef.current;
           publishNativeCameraPose(canvas.dataset,poseFrame?{...poseFrame,appliedToken:cameraAppliedToken.current,
             available:!!session&&!publicSource&&fillHost&&!!bridge&&!bridge.disabled&&!bridge.preview&&nativePoseEditorIdle()&&
@@ -1193,9 +1247,8 @@ export function GeometryPreview({
               canvas.isConnected&&!canvas.ownerDocument.hidden&&!canvas.closest('[hidden],[inert]')&&canvas.style.visibility!=='hidden'&&
               (bridge.document===document||onlyLightColorChanged(document,bridge.document))&&!renderer.getContext().isContextLost(),
             position:camera.position.toArray(),target:controls.target.toArray()}:undefined);
-          if (!galleryArtworkDrawn && artworkDrawnInFrame && !renderer.getContext().isContextLost()) galleryArtworkDrawn = true;
-          if(entranceReadiness&&entranceModeRef.current==='enter'&&!entranceFrameReported&&entrancePlanReady&&entranceBytesReady()&&entranceTransfersVerified&&entranceAssetsAdmitted&&
-             (!entranceNeedsArtwork||galleryArtworkDrawn)&&!renderer.getContext().isContextLost()){
+          if(!firstPlaybackFrameHeld&&entranceReadiness&&!entranceFrameReported&&entranceCanPresent&&
+            !renderer.getContext().isContextLost()){
             entranceFrameReported=true;
             entranceReadiness.releaseCoverTransfer();
             setFirstEntranceFrame(true);
@@ -1220,6 +1273,24 @@ export function GeometryPreview({
         }
         return false;
       };
+      const releasePlaybackStartup=()=>{
+        if(!playbackPending)return;
+        clearTimeout(playbackDeadline);
+        playbackPending=false;
+        if(!disposed&&!gpuLost){setReady(true);render();}
+      };
+      const revokePlayback=()=>{
+        if(playbackPending)releasePlaybackStartup();
+        else if(playbackFrame){
+          void retirePlayback();
+          if(!disposed&&!gpuLost)render();
+        }
+      };
+      if(playbackSignal&&playbackStartup){
+        playbackSignal.addEventListener('abort',revokePlayback,{once:true});
+        playbackDeadline=window.setTimeout(()=>playbackStartup.abort(),30000);
+        if(playbackSignal.aborted)queueMicrotask(revokePlayback);
+      }
       const remoteAvatars=new Map<string,InstanceType<typeof three.Group>>();
       let avatarResources:{body:InstanceType<typeof three.CapsuleGeometry>;head:InstanceType<typeof three.SphereGeometry>;nose:InstanceType<typeof three.BoxGeometry>;material:InstanceType<typeof three.MeshBasicMaterial>}|undefined;
       const avatarAssets=()=>{if(!avatarResources){avatarResources={body:new three.CapsuleGeometry(.14,.8,4,8),head:new three.SphereGeometry(.16,8,6),nose:new three.BoxGeometry(.07,.05,.08),material:new three.MeshBasicMaterial({color:0x987aee})};owned.push(avatarResources.body,avatarResources.head,avatarResources.nose,avatarResources.material);}return avatarResources;};
@@ -1494,12 +1565,12 @@ export function GeometryPreview({
       setMessage(
         `공간 ${document.rooms.length} · 표면 ${document.surfaces.length} · 실제 개구부 ${document.openings.length}. 작품 bounds는 실제 치수입니다. 작품 derivative 미사용: metadata만 표시합니다.`,
       );
-      if(!nativeSelection||!hasWorkspaceFurnishings)setReady(true);
+      if(!firstPlaybackFrameHeld&&(!nativeSelection||!hasWorkspaceFurnishings))setReady(true);
       if(immersive)renderer.domElement.tabIndex=0;
       setPublicMessage(document.placements.length ? "공간을 볼 수 있어요. 가까운 작품부터 불러오고 있어요." : "전시 공간을 볼 수 있어요.");
       const xrArtworks=new Map<string,GeometryXrArtwork>();
       let xrSaved:{position:typeof camera.position;quaternion:typeof camera.quaternion;up:typeof camera.up;target:typeof controls.target}|null=null;
-      const xrBridge:GeometryXrBridge={renderer,camera,scene,artworks:()=>[...xrArtworks.values()],frame:callback=>{renderer.setAnimationLoop(callback?guardedXrFrame(()=>{ownerFurnishings?.enforce();workspaceTextures?.enforce();},()=>shadowPass.flush(camera),()=>shadowPass.afterRender(),callback):null);},suspend:active=>{if(disposed)return;if(active&&!xrActive.current){cameraInvalidate.current?.();xrSaved={position:camera.position.clone(),quaternion:camera.quaternion.clone(),up:camera.up.clone(),target:controls.target.clone()};walkingActions.current?.stationary();walkingActions.current?.pause();cancelAnimationFrame(trace.frame);controls.enabled=false;}xrActive.current=active;setXrRunning(active);if(!active){if(xrSaved){camera.position.copy(xrSaved.position);camera.quaternion.copy(xrSaved.quaternion);camera.up.copy(xrSaved.up);controls.target.copy(xrSaved.target);xrSaved=null;}controls.enabled=!suspendedRef.current&&!currentWalkMode.current.walking&&!editingRef.current?.disabled&&!renderer.domElement.ownerDocument.hidden&&!renderer.domElement.closest('[hidden],[inert]');render();}}};
+      const xrBridge:GeometryXrBridge={renderer,camera,scene,artworks:()=>[...xrArtworks.values()],frame:callback=>{if(callback)void retirePlayback();renderer.setAnimationLoop(callback?guardedXrFrame(()=>{ownerFurnishings?.enforce();workspaceTextures?.enforce();},()=>shadowPass.flush(camera),()=>shadowPass.afterRender(),callback):null);},suspend:active=>{if(disposed)return;if(active&&!xrActive.current){cameraInvalidate.current?.();xrSaved={position:camera.position.clone(),quaternion:camera.quaternion.clone(),up:camera.up.clone(),target:controls.target.clone()};walkingActions.current?.stationary();walkingActions.current?.pause();cancelAnimationFrame(trace.frame);controls.enabled=false;}xrActive.current=active;setXrRunning(active);if(!active){if(xrSaved){camera.position.copy(xrSaved.position);camera.quaternion.copy(xrSaved.quaternion);camera.up.copy(xrSaved.up);controls.target.copy(xrSaved.target);xrSaved=null;}controls.enabled=!suspendedRef.current&&!currentWalkMode.current.walking&&!editingRef.current?.disabled&&!renderer.domElement.ownerDocument.hidden&&!renderer.domElement.closest('[hidden],[inert]');render();}}};
       if(publicSource&&viewerBudget)xrCallbacks.current.onXrReady?.(xrBridge);
       const resetCameraMapping=()=>{controls.touches.ONE=three.TOUCH.ROTATE;controls.mouseButtons.LEFT=three.MOUSE.ROTATE;};
       const editorOrbitAvailable=()=>{const bridge=editingRef.current,canvas=renderer.domElement;return !disposed&&!gpuLost&&!!bridge&&!bridge.disabled&&!canvas.ownerDocument.hidden&&canvas.ownerDocument.hasFocus()&&!canvas.closest('[hidden],[inert]')&&canvas.style.visibility!=='hidden'&&!suspendedRef.current&&!xrActive.current&&!currentWalkMode.current.walking&&!seatedBenchRef.current&&viewingStyleRef.current==='free';};
@@ -1517,6 +1588,9 @@ export function GeometryPreview({
       editingSync.current=()=>{syncSelectedFindBounds();const bridge=editingRef.current,changed=syncPreviewLightColors(scriptLights,bridge?.document??document,bridge?.preview,bridge?.previewLightId);if(changed)shadowPass.invalidate();if(bridge)editor?.sync();else {editor?.invalidate();if(changed)render();}};
       if(editingRef.current)editingSync.current();
       release = () => {
+        clearTimeout(playbackDeadline);
+        playbackSignal?.removeEventListener('abort',revokePlayback);
+        const retiringPlayback=playbackWork?playbackWork.then(retirePlayback):retirePlayback();
         poseRefresh?.dispose();if(nativePoseRefresh.current===poseRefresh)nativePoseRefresh.current=null;
         clearNativePose();
         renderer.domElement.ownerDocument.removeEventListener('visibilitychange',refreshNativePose);
@@ -1563,7 +1637,7 @@ export function GeometryPreview({
         // Stop input/publication immediately; retire CPU decoders before their
         // renderer, encoded pins or a successor generation can be released.
         const draining=drainArtworkWork();
-        return Promise.all([buildSettled,draining]).then(async()=>{
+        return Promise.all([buildSettled,draining,retiringPlayback]).then(async()=>{
           await drainArtworkWork();
           await Promise.allSettled([materialWork,environmentWork,...catalogSettled]);
           disposeArtworkWork();
@@ -4174,6 +4248,31 @@ export function GeometryPreview({
           shadowOptics?.settleWorkspace(id=>settledOwner.settledPublicOpening(id));
           contactFurnishingsSettled=true;if(!disposed){renderer.domElement.dataset.workspaceFurnishings=JSON.stringify(result);if(result.failed)furnishingWarning='일부 비품을 불러오지 못했어요. 텍스트 관람에서 전체 작품 정보를 확인할 수 있어요.';workspaceFurnishingsChanged();update();}
         }
+        if(playbackPlan&&playbackSignal&&mountedShadowRealization){
+          let reservation=0;
+          const current=()=>!playbackSignal.aborted&&!disposed&&!gpuLost&&!publicDisplayStopped&&
+            floorSettled&&surfaceSettled&&!sharedDetail&&!xrActive.current&&!artworkReleaseFailure;
+          const reportUnconfirmed=(error:unknown)=>{
+            if(error instanceof AssetReleaseUnconfirmedError)artworkReleaseFailure??=error;
+          };
+          playbackWork=(async()=>{
+            try{
+              await Promise.all([materialWork,shadowOpticsSettled]);
+              if(!current())return;
+              const maxOwnedBytes=Math.min(assetBudgetBytes,transitionBudgetBytes);
+              const bound=await attachOrdinaryStaticShadowPlayback({
+                three,renderer,scene,camera,realization:mountedShadowRealization,quality:compactQuality?'compact':'detailed',signal:playbackSignal,current,
+              },playbackPlan,bytes=>{
+                const key=`viewer:ordinary-static-shadow/${++reservation}`;
+                try{peak.reserve(key,bytes,maxOwnedBytes);}catch{return;}
+                return ()=>peak.release(key);
+              },shadowPass,reportUnconfirmed,maxOwnedBytes);
+              if(!current()){await bound?.dispose();return;}
+              playbackFrame=bound;
+            }catch(error){reportUnconfirmed(error);}
+            finally{releasePlaybackStartup();}
+          })();
+        }
         if(ownedArtworkDemand&&shadowOpticsSettled&&staticShadowRealization){
           const projection=staticShadowRealization.takeDepthRequest();
           const publication=publicSource.detailPublication;
@@ -4357,7 +4456,7 @@ export function GeometryPreview({
     immersive,
     fillHost,
     snapshotEnabled,
-    staticShadowRealization,
+    staticShadowRealization,staticShadowPlayback,
     initialSnapshot,
     qualityScope,
     nativeVariantKey,

@@ -70,8 +70,8 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
   const selected=layouts.find(layout=>layout.row.quality===input.quality);
   if(!selected?.edges)return;
   const {edges}=selected;
-  const slots=resolveDirectLightSlots(three,scene,camera,mountedLights);
-  if(!slots)return;
+  if(!resolveDirectLightSlots(three,scene,camera,mountedLights))return;
+  let slots:ReturnType<typeof resolveDirectLightSlots>;
 
   const byMaterial=new Map<Three.MeshStandardMaterial,{rows:Receiver[];sources:string[];flatShading:boolean}>();
   const groupsByMesh=new Map<Three.Mesh,Set<number|null>>();
@@ -92,7 +92,8 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
       renderer.capabilities.logarithmicDepthBuffer||renderer.capabilities.reversedDepthBuffer||
       camera.coordinateSystem!==three.WebGLCoordinateSystem||camera.reversedDepth)return false;
     const fresh=resolveDirectLightSlots(three,scene,camera,mountedLights);
-    if(!fresh||fresh.some((row,i)=>row.index!==slots[i]?.index||row.light!==slots[i]?.light||row.sourceId!==slots[i]?.sourceId))return false;
+    if(!fresh||slots&&fresh.some((row,i)=>row.index!==slots?.[i]?.index||
+      row.light!==slots?.[i]?.light||row.sourceId!==slots?.[i]?.sourceId))return false;
     for(const {rows,flatShading} of byMaterial.values())for(const row of rows){
       const {mesh,material,group}=row;
       const normal=normals.get(mesh);
@@ -128,16 +129,16 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     });
     return complete&&seen.size===receivers.length;
   };
-  const receiverSlots=new Map<Three.MeshStandardMaterial,ReceiverShaderSlot[]>();
+  const receiverSlots=new Map<Three.MeshStandardMaterial,{sourceId:string;uniform:number}[]>();
   for(const [material,{sources}] of byMaterial){
     if(!sources.length)continue;
     if(material.customProgramCacheKey!==three.Material.prototype.customProgramCacheKey||
       material.onBeforeCompile!==three.Material.prototype.onBeforeCompile&&!hasDiffuseFloorReferenceEnvironmentHook(material))return;
-    const definitions:ReceiverShaderSlot[]=[];
+    const definitions:{sourceId:string;uniform:number}[]=[];
     for(const id of sources){
-      const slot=slots.find(row=>row.sourceId===id), uniform=selected.row.projection.findIndex(row=>row.sourceId===id);
-      if(!slot||uniform<0)return;
-      definitions.push({kind:slot.kind,index:slot.index,uniform});
+      const uniform=selected.row.projection.findIndex(row=>row.sourceId===id);
+      if(uniform<0)return;
+      definitions.push({sourceId:id,uniform});
     }
     receiverSlots.set(material,definitions);
   }
@@ -244,8 +245,14 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
         Object.assign(shader.uniforms,uniforms);
         const normal=shader.vertexShader.indexOf('#include <defaultnormal_vertex>');
         const projection=shader.vertexShader.indexOf('#include <project_vertex>');
-        if(!actual.shadowMap.enabled&&(!flatStock||normal>=0&&normal<projection)&&
-          applyOwnedDepthVisibilityShader(shader,three.ShaderChunk.lights_fragment_begin,definitions)){
+        if(actual.shadowMap.enabled||!slots||flatStock&&!(normal>=0&&normal<projection))return;
+        const shaderSlots:ReceiverShaderSlot[]=[];
+        for(const {sourceId,uniform} of definitions){
+          const slot=slots.find(row=>row.sourceId===sourceId);
+          if(!slot)return;
+          shaderSlots.push({kind:slot.kind,index:slot.index,uniform});
+        }
+        if(applyOwnedDepthVisibilityShader(shader,three.ShaderChunk.lights_fragment_begin,shaderSlots)){
           applied=true;used=true;
         }
       };
@@ -274,8 +281,13 @@ export async function installOwnedStaticShadowReceivers(three:typeof Three,rende
     if(!bindingsCurrent())return;
     installed=true;
     return {
+      pinProgramSlots(){
+        if(closing||renderer.shadowMap.enabled||renderer.shadowMap.needsUpdate||!noLiveShadowMaps()||!bindingsCurrent())return false;
+        slots??=resolveDirectLightSlots(three,scene,camera,mountedLights);
+        return !!slots;
+      },
       prepareFrame(actualScene:Three.Scene,actualCamera:Three.Camera) {
-        enabled.value=!closing&&actualScene===scene&&actualCamera===camera&&
+        enabled.value=!!slots&&!closing&&actualScene===scene&&actualCamera===camera&&
           !renderer.shadowMap.enabled&&!renderer.shadowMap.needsUpdate&&
           noLiveShadowMaps()&&
           bindingsCurrent()&&readiness.every(ready=>ready());
@@ -307,5 +319,8 @@ export async function installOwnedStaticShadowReceiverFrames(
   return ownStaticShadowReceiverFrames(live,{
     prepareFrame:()=>receiver.prepareFrame(scene,camera),
     dispose:receiver.dispose,
-  },()=>{renderer.compile(scene,camera);},reportUnconfirmed);
+  },()=>{
+    if(!receiver.pinProgramSlots())throw Error('STATIC_SHADOW_RECEIVER_SLOTS');
+    renderer.compile(scene,camera);
+  },reportUnconfirmed);
 }
