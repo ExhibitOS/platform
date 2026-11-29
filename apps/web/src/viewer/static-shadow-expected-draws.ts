@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type * as Three from 'three';
+import {freezeCanonical,type StaticShadowRole} from '@exhibitos/studio-contract';
+import {staticShadowGeometrySha256} from './static-shadow-canonical-draws';
+import {observeMountedShadowDraws} from './static-shadow-mounted-draws';
+
+export type DetachedShadowRole = Readonly<{
+  key:string;branch:string;roots:readonly Three.Mesh[];provenance:readonly unknown[];
+}>;
+export type ShadowDrawPlanOwner = Readonly<{
+  current:()=>boolean;maxDrawScalars:number;maxDigestBytes:number;
+}>;
+type Drawn = Extract<StaticShadowRole,{outcome:'drawn'}>;
+
+/** Use the ordinary draw-stream rules on independently rebuilt CPU meshes. */
+export async function planDetachedStaticShadowDraws(
+  three:typeof Three, roles:readonly DetachedShadowRole[], owner:ShadowDrawPlanOwner,
+){
+  const {current,maxDrawScalars,maxDigestBytes}=owner;
+  if(!current()||!roles.length||
+    !Number.isSafeInteger(maxDrawScalars)||maxDrawScalars<1||
+    !Number.isSafeInteger(maxDigestBytes)||maxDigestBytes<1)return;
+  const witnesses=new Map<string,{sha256:string;roots:readonly Three.Mesh[]}>();
+  const encoder=new TextEncoder();
+  for(const {key,roots,provenance} of roles){
+    if(!current()||witnesses.has(key))return;
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(freezeCanonical(provenance))));
+    witnesses.set(key,{sha256:[...hash].map(byte=>byte.toString(16).padStart(2,'0')).join(''),roots});
+  }
+  if(!current())return;
+  const streams=observeMountedShadowDraws(three,{read:()=>roles},
+    {localClippingEnabled:false,clippingPlanes:[]},key=>witnesses.get(key),maxDrawScalars);
+  if(!streams)return;
+  const expected:Drawn[]=[];
+  let remaining=maxDigestBytes;
+  const charge=(bytes:number)=>{
+    if(bytes>remaining)return false;
+    remaining-=bytes;
+    return true;
+  };
+  for(const role of streams){
+    if(!current()||role.outcome!=='observed')return;
+    const draws:Drawn['draws'][number][]=[];
+    for(const draw of role.draws){
+      const geometrySha256=await staticShadowGeometrySha256(draw,charge);
+      if(!current()||!geometrySha256)return;
+      draws.push({key:draw.key,geometrySha256,
+        worldFromLocal:draw.worldFromLocal as Drawn['draws'][number]['worldFromLocal'],
+        material:draw.material,casts:true,receives:true});
+    }
+    expected.push({key:role.key,outcome:'drawn',provenanceSha256:role.provenanceSha256,draws});
+  }
+  if(current())return {roles:roles.map(({key,branch})=>({key,branch})),expected};
+}
