@@ -4,11 +4,11 @@ import {createHash} from 'node:crypto';
 import {fixtureURL} from '@exhibitos/spec';
 import {test,expect,vi,afterEach} from 'vitest';
 import * as three from 'three';
-import {applyLightObjectCommand,ensureRoomBaseLight,lightAttachmentPose,ceilingRailDerivedPose,ceilingRailAttachmentMatrix,WORKSPACE_FURNISHING_NAMESPACE,furnishingCatalogueEntry,resolveViewerBudgetPolicy,setViewerBudgetOverrides,evaluateViewerBudgetUsage,setSpaceLighting} from '@exhibitos/studio-contract';
+import {applyLightObjectCommand,ensureRoomBaseLight,lightAttachmentPose,ceilingRailDerivedPose,ceilingRailAttachmentMatrix,WORKSPACE_FURNISHING_NAMESPACE,furnishingCatalogueEntry,resolveViewerBudgetPolicy,setViewerBudgetOverrides,evaluateViewerBudgetUsage,setSpaceLighting,setLightDetails} from '@exhibitos/studio-contract';
 import {paintingWasherCandidate,lightId,assetId} from '../../../../packages/studio-contract/test-fixtures/wallwasher';
 import {validateDraft} from '../drafts/validator';
 import {newDraft} from '../drafts/example';
-import {syntheticArtwork,newPlacement} from '../placement/model';
+import {syntheticArtwork,newLight,newPlacement} from '../placement/model';
 import {existingSceneCost} from '../workspace-furnishing/scene-cost';
 import {loadBudgetGeometry} from './viewer-budget-glb';
 import {DEVICE_BUDGETS,workspaceFurnishingModelPreflight} from './loading';
@@ -18,6 +18,27 @@ import {COMPACT_SHADOW_RESERVE_BYTES} from './shadows';
 import {articulatedTrackFixture} from '../private-editor/articulated-track.test-fixture';
 const digest=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 afterEach(()=>vi.unstubAllGlobals());
+test('CPU public fixture cost uses authored emission cohorts while native keeps individual fixtures',async()=>{
+ let candidate=newDraft().candidate;
+ const roomId=candidate.rooms[0]!.id;
+ for(const x of [-1,1]){
+  const {id,...light}=newLight(roomId,'spot');
+  light.transform.position=[x,2.4,1];
+  light.color=[.2,.3,.4];
+  candidate.lights.push({id,...light});
+  candidate=setLightDetails(candidate,id,light,{fixture:'spot-can'});
+ }
+ const different=structuredClone(candidate);
+ different.lights[1]!.color=[.2,.3,.5];
+ const loadVerifiedAsset=vi.fn(async()=>{throw Error('NO_ASSET_EXPECTED');});
+ for(const profile of ['standard','compact','native'] as const){
+  const same=await analyzeViewerBudgetGeometry({candidate,profile,loadVerifiedAsset});
+  const mixed=await analyzeViewerBudgetGeometry({candidate:different,profile,loadVerifiedAsset});
+  expect(mixed.wholeExhibition.colorDraws!-same.wholeExhibition.colorDraws!).toBe(profile==='native'?0:2);
+  expect(same.wholeExhibition.displayTriangles).toBe(mixed.wholeExhibition.displayTriangles);
+ }
+ expect(loadVerifiedAsset).not.toHaveBeenCalled();
+});
 async function sculpture(){return new Uint8Array(await readFile(fixtureURL('fixtures/synthetic/sculpture.glb')));}
 function syntheticRail(){
  const positions=new Float32Array([-3,-.035,-.02,3,-.035,-.02,3,0,-.02,-3,0,-.02,-3,-.035,.02,3,-.035,.02,3,0,.02,-3,0,.02]);

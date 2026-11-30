@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {expect,test} from 'vitest';
+import {expect,test,vi} from 'vitest';
 import * as three from 'three';
-import {setLightDetails,resolveTrackSpotAiming} from '@exhibitos/studio-contract';
+import {applyFurnishingWalkingCollisionOverride,setLightDetails,resolveTrackSpotAiming,SPATIAL_NAMESPACE} from '@exhibitos/studio-contract';
 import {newDraft} from './drafts/example';
 import {newLight} from './placement/model';
 import {installLightDetails,installLightFixtureGate} from './light-details-renderer';
 import {fixtureAdmittedIndirectRooms} from './viewer/room-indirect';
+import {existingSceneCost} from './workspace-furnishing/scene-cost';
 import {articulatedTrackFixture} from './private-editor/articulated-track.test-fixture';
 function fixture(){
   const d=newDraft().candidate,l=newLight(d.rooms[0]!.id,'spot');l.transform.position=[0,2.4,1];l.color=[.2,.3,.4];d.lights=[l];const {id,...light}=l;
@@ -30,6 +31,77 @@ test('procedural lenses follow their own live light while bodies and illuminatio
  lens.onBeforeRender({} as three.WebGLRenderer,{} as three.Scene,{} as three.Camera,lens.geometry,material,null as unknown as three.Group);
  expect(material.emissive.toArray()).toEqual([0,0,0]);expect(otherMaterial.emissiveIntensity).toBe(.5);expect(((firstGroup.children[0] as three.Mesh).material as three.MeshStandardMaterial).toJSON()).toEqual(body);
  h.spot.intensity=document.lights[0]!.intensity;expect(h.spot.toJSON()).toEqual(illumination);expect(h.room.children.filter(o=>o instanceof three.Light)).toHaveLength(2);owner.dispose();
+});
+
+function fixedPair(){
+ const h=fixture(),second=structuredClone(h.document.lights[0]!);
+ second.id=crypto.randomUUID();second.transform.position=[1,2.4,-1];
+ h.document.lights.push(second);
+ const {id,...fields}=second,document=setLightDetails(h.document,id,fields,{fixture:'spot-can',aim:{kind:'point',position:[2,1,-1]}});
+ const other=new three.SpotLight(new three.Color().setRGB(...second.color),second.intensity);
+ other.position.fromArray(second.transform.position);h.room.add(other);h.lights.set(id,{light:other});
+ return {...h,document,other,id};
+}
+
+test('read-only fixed equal-emission spot fixtures batch both meshes without changing aims, support or triangle costs',()=>{
+ const h=fixedPair();
+ const unbatched=installLightDetails(three,h.document,h.rooms,h.lights,false);
+ const unbatchedCost=existingSceneCost(three,h.room);
+ const matrices=unbatched.records.map(({lightId})=>{
+  const fixture=unbatched.fixtures.get(lightId.toLowerCase())![0]!;
+  fixture.updateMatrix();
+  return fixture.children.map(child=>{
+   child.updateMatrix();
+   return fixture.matrix.clone().multiply(child.matrix);
+  });
+ });
+ const lensMaterial=(unbatched.fixtures.get(h.id.toLowerCase())![0]!.children[1] as three.Mesh).material as three.MeshStandardMaterial;
+ const expectedEmission={rgb:lensMaterial.emissive.toArray(),intensity:lensMaterial.emissiveIntensity};
+ const targets=[h.spot.target.position.toArray(),h.other.target.position.toArray()];
+ unbatched.dispose();
+
+ const batched=installLightDetails(three,h.document,h.rooms,h.lights,false,true);
+ const disposed=vi.fn();
+ try{
+  const batches=h.room.children.filter((child):child is three.InstancedMesh=>child instanceof three.InstancedMesh);
+  expect(batches).toHaveLength(2);
+  expect(existingSceneCost(three,h.room)).toEqual({draws:unbatchedCost.draws-2,triangles:unbatchedCost.triangles});
+  batches.forEach((batch,slot)=>{
+   expect(batch.count).toBe(2);
+   expect(batch.userData.exhibitosLightFixture).toBe(true);
+   expect(batch.castShadow).toBe(false);
+   expect(batch.boundingSphere).not.toBeNull();
+   batch.addEventListener('dispose',disposed);
+   for(let index=0;index<2;index++){
+    const actual=new three.Matrix4();batch.getMatrixAt(index,actual);
+    expect(actual.elements).toEqual(matrices[index]![slot]!.elements.map(Math.fround));
+   }
+  });
+  const material=batches[1]!.material as three.MeshStandardMaterial;
+  expect({rgb:material.emissive.toArray(),intensity:material.emissiveIntensity}).toEqual(expectedEmission);
+  expect([h.spot.target.position.toArray(),h.other.target.position.toArray()]).toEqual(targets);
+  expect(batched.records.map(record=>record.fixtureMeshes)).toEqual([2,2]);
+  const gate=installLightFixtureGate(h.document,h.lights,batched.fixtures,new Set(),false);
+  expect(gate.records().map(record=>record.support)).toEqual(['built-in','built-in']);
+ }finally{batched.dispose();}
+ expect(disposed).toHaveBeenCalledTimes(2);
+ expect(h.room.children).toEqual([h.spot,h.other]);
+});
+
+test('fixed spot instancing declines editing, spatial behavior, collision and distinct live emission',()=>{
+ const h=fixedPair();
+ const spatial=structuredClone(h.document);
+ spatial.extensions![SPATIAL_NAMESPACE]={version:1,rules:[]};
+ const collision=applyFurnishingWalkingCollisionOverride(h.document,{kind:'light',id:h.id},true);
+ for(const [document,editing] of [[h.document,true],[spatial,false],[collision,false]] as const){
+  const owner=installLightDetails(three,document,h.rooms,h.lights,editing,true);
+  try{expect(h.room.children.some(child=>child instanceof three.InstancedMesh)).toBe(false);}
+  finally{owner.dispose();}
+ }
+ h.other.intensity*=2;
+ const owner=installLightDetails(three,h.document,h.rooms,h.lights,false,true);
+ try{expect(h.room.children.some(child=>child instanceof three.InstancedMesh)).toBe(false);}
+ finally{owner.dispose();}
 });
 
 test('known articulated optics use the Shared emitter and exact target and restore stale base optics on disposal',()=>{

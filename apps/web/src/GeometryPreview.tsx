@@ -881,7 +881,8 @@ export function GeometryPreview({
           }
         }
       }
-      const lightDetails=installLightDetails(three,document,rooms,scriptLights,editingEnabled);owned.push(lightDetails);
+      const instanceFixedSpotFixtures=!!publicSource&&!session&&!editingEnabled&&!privateCatalogue&&!snapshotEnabled;
+      const lightDetails=installLightDetails(three,document,rooms,scriptLights,editingEnabled,instanceFixedSpotFixtures);owned.push(lightDetails);
       const fixtureGate=installLightFixtureGate(document,scriptLights,lightDetails.fixtures,
         new Set(otherFurnishings.filter(item=>item.binding.hostKind==='light').map(item=>item.binding.hostId.toLowerCase())),!!otherReserve);
       const reportFixtureSupport=()=>{renderer.domElement.dataset.lightFixtureSupport=JSON.stringify(fixtureGate.records());};

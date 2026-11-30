@@ -147,10 +147,10 @@ export async function analyzeViewerBudgetGeometry(input:ViewerBudgetGeometryInpu
    }catch(error){unknown.push('artwork:'+placement.id+':'+token(error));memoryComplete=false;spatialComplete=false;}
   }
   const lights=new Map<string,{light:three.Light}>();
-  for(const item of candidate.lights){const light=item.type==='spot'?new three.SpotLight(0xffffff,item.intensity,0,(item.beamAngle??.6)/2):item.type==='directional'?new three.DirectionalLight(0xffffff,item.intensity):item.type==='area'?new three.RectAreaLight(0xffffff,item.intensity,item.dimensions!.width,item.dimensions!.height):new three.PointLight(0xffffff,item.intensity);pose(light,item.transform);rooms.get(item.roomId.toLowerCase())?.add(light);lights.set(item.id,{light});
+  for(const item of candidate.lights){const light=item.type==='spot'?new three.SpotLight(new three.Color().setRGB(...item.color,three.LinearSRGBColorSpace),item.intensity,0,(item.beamAngle??.6)/2):item.type==='directional'?new three.DirectionalLight(0xffffff,item.intensity):item.type==='area'?new three.RectAreaLight(0xffffff,item.intensity,item.dimensions!.width,item.dimensions!.height):new three.PointLight(0xffffff,item.intensity);pose(light,item.transform);rooms.get(item.roomId.toLowerCase())?.add(light);lights.set(item.id,{light});
    if(light instanceof three.SpotLight||light instanceof three.DirectionalLight){const target=item.targetPlacementId?placements.get(item.targetPlacementId.toLowerCase()):undefined;if(target)light.target=target;else{const aimed=new three.Object3D();aimed.position.copy(light.position).add(new three.Vector3(0,0,-1).applyQuaternion(light.quaternion));rooms.get(item.roomId.toLowerCase())?.add(aimed);light.target=aimed;}}
   }
-  const lightDetails=installLightDetails(three,candidate,rooms,lights,profile==='native');owned.push(lightDetails);
+  const lightDetails=installLightDetails(three,candidate,rooms,lights,profile==='native',profile!=='native');owned.push(lightDetails);
   const trackSources=new Map<string,ReturnType<typeof createTrackSpotRenderSource>>();
   for(const binding of furnishingsFor(candidate)?.bindings??[]){const asset=furnishingsFor(candidate)!.assets.find(a=>a.id===binding.assetId);if(!asset)continue;
    try{const resolved=resolveFurnishing(candidate,binding,asset),reference:ViewerBudgetAssetReference={kind:'furnishing',assetId:asset.id,furnishingVersion:asset.catalogVersion,sha256:asset.sha256,bytes:asset.bytes,mime:asset.mime},{body,loaded}=await glb(reference);let model:three.Object3D;

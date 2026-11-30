@@ -2,7 +2,7 @@
 import type * as Three from 'three';
 import type {Exhibition} from '@exhibitos/spec';
 import {coupleFixtureEmission} from './fixture-emission';
-import {furnishingsFor,hasDefaultRoomLighting,lightDetailsFor,lightDetailsOrientation,lightDetailsTarget,resolveTrackSpotAiming,spaceLightingFor,validateStudioLightDetails,type TrackSpotAimingSuccess} from '@exhibitos/studio-contract';
+import {furnishingWalkingCollisionLookup,furnishingsFor,hasDefaultRoomLighting,lightDetailsFor,lightDetailsOrientation,lightDetailsTarget,resolveTrackSpotAiming,SPATIAL_NAMESPACE,spaceLightingFor,validateStudioLightDetails,type TrackSpotAimingSuccess} from '@exhibitos/studio-contract';
 
 /** Local defaults and contained fills do not select the exhibition-wide fallback. */
 export function hasAuthoredGalleryLighting(document: Exhibition): boolean {
@@ -75,7 +75,7 @@ export function installLightFixtureGate(
 /** Opt-in bodies are simple non-shadow-casting visual geometry, not an optical model.
  * Stored RGB remains authoritative. No K conversion, new light or shadow is created here.
  */
-export function installLightDetails(three:typeof Three,document:Exhibition,rooms:ReadonlyMap<string,Three.Group>,lights:ReadonlyMap<string,{light:Three.Light}>,editing:boolean){
+export function installLightDetails(three:typeof Three,document:Exhibition,rooms:ReadonlyMap<string,Three.Group>,lights:ReadonlyMap<string,{light:Three.Light}>,editing:boolean,instanceFixedSpotFixtures=false){
   if(!validateStudioLightDetails(document).valid)throw Error('LIGHT_DETAILS_INVALID');
   // Resolve every active known joint before touching any live light. Both the
   // Viewer and CPU inventory use this same Shared solution in ROOM-local space.
@@ -91,6 +91,20 @@ export function installLightDetails(three:typeof Three,document:Exhibition,rooms
   const geometry=(key:string,make:()=>Three.BufferGeometry)=>{let g=geometries.get(key);if(!g){g=make();geometries.set(key,g);}return g;};
   const material=(key:string,make:()=>Three.Material)=>{let m=materials.get(key);if(!m){m=make();materials.set(key,m);}return m;};
   const records:{lightId:string;fixture:string;fixtureMeshes:number;guideCount:number;target:number[]|null;penumbra:number|null;range:number|null;color:number[]}[]=[];
+  // Ordinary static Viewer callers opt in after excluding editing and other live
+  // fixture owners. Even then, scripts, catalogue hosts and collision solids
+  // retain their individual meshes and lens callbacks.
+  const instanceSpots=instanceFixedSpotFixtures&&!editing&&!(document.scripts?.length)&&
+    !Object.hasOwn(document.extensions??{},SPATIAL_NAMESPACE);
+  const collisionEnabled=instanceSpots?furnishingWalkingCollisionLookup(document):undefined;
+  const catalogueLightIds=new Set(instanceSpots
+    ? (furnishingsFor(document)?.bindings??[]).filter(binding=>binding?.hostKind==='light'&&typeof binding.hostId==='string').map(binding=>binding.hostId.toLowerCase())
+    : []);
+  type FixedSpot={
+    id:string; body:Three.Mesh; lens:Three.Mesh; lensMaterial:Three.MeshStandardMaterial; light:Three.SpotLight;
+    bodyMatrix:Three.Matrix4; lensMatrix:Three.Matrix4;
+  };
+  const fixedSpots=new Map<Three.Group,Map<string,FixedSpot[]>>();
   try{for(const entry of entries){
     const item=document.lights.find(l=>l.id.toLowerCase()===entry.lightId.toLowerCase())!,parent=rooms.get(item.roomId.toLowerCase()),light=lights.get(item.id)?.light;
     if(!parent||!light)throw Error('LIGHT_DETAILS_REFERENCE');
@@ -114,7 +128,25 @@ export function installLightDetails(three:typeof Three,document:Exhibition,rooms
         body.scale.set(item.dimensions!.width,item.dimensions!.height,.03);lens.scale.set(item.dimensions!.width*.9,item.dimensions!.height*.9,1);lens.position.z=-.016;lens.rotation.y=Math.PI;group.add(body,lens);changes.push(coupleFixtureEmission(lens,lensMaterial,light));
       }else{
         const diameter=entry.fixture==='disc'?.18:.12,depth=entry.fixture==='disc'?.04:.2,body=new three.Mesh(geometry('cylinder',()=>new three.CylinderGeometry(.5,.5,1,12)),bodyMaterial),lens=new three.Mesh(geometry('circle',()=>new three.CircleGeometry(.5,12)),lensMaterial);
-        body.rotation.x=Math.PI/2;body.scale.set(diameter,depth,diameter);lens.scale.set(diameter*.84,diameter*.84,1);lens.position.z=-depth/2-.001;lens.rotation.y=Math.PI;group.add(body,lens);changes.push(coupleFixtureEmission(lens,lensMaterial,light));
+        body.rotation.x=Math.PI/2;body.scale.set(diameter,depth,diameter);lens.scale.set(diameter*.84,diameter*.84,1);lens.position.z=-depth/2-.001;lens.rotation.y=Math.PI;group.add(body,lens);
+        let cohort:FixedSpot[]|undefined;
+        if(instanceSpots&&entry.fixture==='spot-can'&&light instanceof three.SpotLight&&!entry.trackAim&&!entry.angularProfile&&
+           !item.castsShadow&&!catalogueLightIds.has(item.id.toLowerCase())&&!collisionEnabled?.('light',item.id)&&
+           group.scale.x>0&&group.scale.x===group.scale.y&&group.scale.x===group.scale.z&&
+           light.visible&&Number.isFinite(light.intensity)&&light.intensity===item.intensity&&
+           light.color.r===item.color[0]&&light.color.g===item.color[1]&&light.color.b===item.color[2]){
+          group.updateMatrix();body.updateMatrix();lens.updateMatrix();
+          const bodyMatrix=group.matrix.clone().multiply(body.matrix),lensMatrix=group.matrix.clone().multiply(lens.matrix);
+          if([bodyMatrix,lensMatrix].every(matrix=>matrix.determinant()>0&&matrix.elements.every(value=>Number.isFinite(Math.fround(value))))){
+            let roomCohorts=fixedSpots.get(parent);
+            if(!roomCohorts){roomCohorts=new Map();fixedSpots.set(parent,roomCohorts);}
+            const key=JSON.stringify([item.color,item.intensity]);
+            cohort=roomCohorts.get(key);
+            if(!cohort){cohort=[];roomCohorts.set(key,cohort);}
+            cohort.push({id:item.id,body,lens,lensMaterial,light,bodyMatrix,lensMatrix});
+          }
+        }
+        if(!cohort)changes.push(coupleFixtureEmission(lens,lensMaterial,light));
       }
       fixtures.set(item.id.toLowerCase(),[group]);fixtureMeshes=2;for(const object of group.children){object.userData.lightId=item.id;object.userData.exhibitosLightFixture=true;}
     }
@@ -131,6 +163,32 @@ export function installLightDetails(three:typeof Three,document:Exhibition,rooms
       const line=new three.LineSegments(g,material('guide',()=>new three.LineBasicMaterial({color:'#b57826',transparent:true,opacity:.6})));line.userData.sceneSnapshotOverlay=true;parent.add(line);groups.push(line);guideCount=1;
     }
     records.push({lightId:item.id,fixture:entry.fixture,fixtureMeshes,guideCount,target:aimed?[...aimed]:null,penumbra:light instanceof three.SpotLight?light.penumbra:null,range:light instanceof three.SpotLight||light instanceof three.PointLight?light.distance:null,color:light.color.toArray()});
-  }}catch(error){for(const restore of changes)restore();for(const g of groups)g.removeFromParent();for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();throw error;}
+  }
+  for(const [room,cohorts] of fixedSpots)for(const cohort of cohorts.values()){
+    const first=cohort[0]!;
+    if(cohort.length===1){
+      changes.push(coupleFixtureEmission(first.lens,first.lensMaterial,first.light));
+      continue;
+    }
+    const body=new three.InstancedMesh(first.body.geometry,first.body.material,cohort.length);
+    const lens=new three.InstancedMesh(first.lens.geometry,first.lensMaterial,cohort.length);
+    for(const batch of [body,lens]){
+      batch.userData.exhibitosLightFixture=true;
+      groups.push(batch);
+      changes.push(()=>batch.dispose());
+    }
+    for(const [index,spot] of cohort.entries()){
+      body.setMatrixAt(index,spot.bodyMatrix);
+      lens.setMatrixAt(index,spot.lensMatrix);
+      spot.body.removeFromParent();spot.lens.removeFromParent();
+      if(spot!==first){materials.delete('lens:'+spot.id);spot.lensMaterial.dispose();}
+    }
+    body.computeBoundingSphere();lens.computeBoundingSphere();
+    // All members have identical stable emission in the opted-in scene. Use
+    // the same material response as the individual lenses for the cohort.
+    changes.push(coupleFixtureEmission(lens,first.lensMaterial,first.light));
+    room.add(body,lens);
+  }
+  }catch(error){for(const restore of changes)restore();for(const g of groups)g.removeFromParent();for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();throw error;}
   return {records,fixtures,dispose(){if(disposed)return;disposed=true;for(const restore of changes)restore();changes.length=0;for(const g of groups)g.removeFromParent();for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();groups.length=0;fixtures.clear();geometries.clear();materials.clear();}};
 }
