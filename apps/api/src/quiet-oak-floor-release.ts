@@ -49,6 +49,12 @@ export function quietOakFloorFiles() {
   return catalogueItem(builtInFloor()).files;
 }
 
+export function quietOakFloorBaseline(): AdmittedCatalogue {
+  const catalogue = {bundleSchema: QUIET_OAK_FLOOR_SCHEMA, bundleVersion: '0.0.0',
+    minimumManagerVersion: '0.0.0', requiredCapabilities: [], items: []};
+  return {catalogue, manifestSha256: digest(JSON.stringify(catalogue))};
+}
+
 export async function planQuietOakFloorRelease(
   tag: string, managerVersion: string, source: DefaultCatalogueSource,
   readPackaged: (file: DefaultCatalogueFile) => Promise<Uint8Array | undefined>,
@@ -56,8 +62,7 @@ export async function planQuietOakFloorRelease(
   const candidate = await source.latest();
   if (!candidate || 'floor-v' + candidate.catalogue.bundleVersion !== tag ||
       !resolveActiveQuietOakFloor(candidate)) throw untrusted();
-  const baseline = {bundleSchema: QUIET_OAK_FLOOR_SCHEMA, bundleVersion: '0.0.0',
-    minimumManagerVersion: managerVersion, requiredCapabilities: [], items: []};
+  const baseline = quietOakFloorBaseline().catalogue;
   const {added, changed, download, downloadBytes} = await planDefaultCatalogueUpdate(baseline, candidate.catalogue, {
     managerVersion, supportedSchemas: new Set([QUIET_OAK_FLOOR_SCHEMA]), capabilities: new Set([QUIET_OAK_FLOOR_CAPABILITY]),
   }, readPackaged);

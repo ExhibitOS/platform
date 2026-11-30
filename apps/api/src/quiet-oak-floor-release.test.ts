@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createHash} from 'node:crypto';
+import {mkdtemp, readFile, realpath, rm, unlink} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {FileBlobStore, transaction} from '@exhibitos/storage';
+import {Pool, type PoolClient} from 'pg';
 import type {Verifier} from '@sigstore/verify';
 import {FLOOR_RESOURCE_PACKS} from '@exhibitos/spec/floor-resources';
 import {floorPresetDefaults, floorTexturePack} from '@exhibitos/studio-contract';
@@ -7,9 +12,11 @@ import {describe, expect, test, vi} from 'vitest';
 import {DefaultCatalogueUpdates, type AdmittedCatalogue} from './default-catalogue-update.ts';
 import {DEFAULT_CATALOGUE_GITHUB_ISSUER} from './default-catalogue-github-attestation.ts';
 import {githubQuietOakFloorSource} from './default-catalogue-github-source.ts';
+import {defaultCatalogueBodyKey} from './default-catalogue-persistence.ts';
+import {quietOakFloorUpdates} from './quiet-oak-floor-persistence.ts';
 import {
   QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_MANIFEST, QUIET_OAK_FLOOR_SCHEMA,
-  planQuietOakFloorRelease, quietOakFloorReleaseSource, resolveActiveQuietOakFloor,
+  planQuietOakFloorRelease, quietOakFloorBaseline, quietOakFloorReleaseSource, resolveActiveQuietOakFloor,
 } from './quiet-oak-floor-release.ts';
 
 // Test-only pack bytes and signing identity. Production reads the unmocked
@@ -108,7 +115,7 @@ function harness() {
     active: async () => active, readBody: async file => cache.get(file.sha256),
     putBody: async (file, body) => {cache.set(file.sha256, Buffer.from(body));}, activate,
   });
-  return {updates, original, activate, fetch, verify, cache, active: () => active,
+  return {updates, original, activate, fetch, verify, cache, source, active: () => active,
     offer(value: ReturnType<typeof release>) {offered = value;}};
 }
 
@@ -203,4 +210,119 @@ describe('Quiet Oak independent authenticated release', () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+const workspace = {workspaceId: '10000000-0000-4000-8000-000000000001', tenantId: '10000000-0000-4000-8000-000000000002'};
+type InTransaction = <T>(work: (client: PoolClient) => Promise<T>) => Promise<T>;
+
+async function verifyStoredFloorTransitions(inTransaction: InTransaction, refuseNextCas?: () => void) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'exhibitos-floor-cas-fixture-')));
+  const blobs = new FileBlobStore(root), h = harness(), baseline = quietOakFloorBaseline();
+  const missing = manifestDto().floor.files.roughness;
+  const missingKey = defaultCatalogueBodyKey(workspace.tenantId, missing.sha256);
+  const invoke = <T>(action: (store: ReturnType<typeof quietOakFloorUpdates>) => Promise<T>, signal?: AbortSignal, assertLive = async () => {}) =>
+    inTransaction(client => action(quietOakFloorUpdates(client, {workspace, signal, assertLive}, blobs, managerVersion, h.source,
+      async file => h.cache.get(file.sha256))));
+
+  try {
+    expect(await invoke(store => store.read())).toEqual({active: baseline, previousSha256: undefined});
+    const plan = await invoke(store => store.check());
+    const next = plan.update!;
+    const request = {activeManifestSha256: plan.active.manifestSha256, candidateManifestSha256: next.manifestSha256, planSha256: next.planSha256};
+    await expect(invoke(store => store.install({...request, candidateManifestSha256: '4'.repeat(64)})))
+      .rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_STALE'});
+
+    const cancelled = new AbortController();
+    h.fetch.mockImplementationOnce(async () => {
+      cancelled.abort();
+      return Buffer.from(fixture.bodies.roughness);
+    });
+    await expect(invoke(store => store.install(request), cancelled.signal)).rejects.toMatchObject({name: 'AbortError'});
+    h.fetch.mockResolvedValueOnce(Buffer.from('wrong-body'));
+    await expect(invoke(store => store.install(request))).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_INTEGRITY'});
+    expect((await invoke(store => store.read())).active).toEqual(baseline);
+
+    if (refuseNextCas) {
+      refuseNextCas();
+      await expect(invoke(store => store.install(request))).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_STALE'});
+      expect((await invoke(store => store.read())).active).toEqual(baseline);
+    }
+    // A refused activation may have cached validated bodies, changing the delta.
+    const refreshed = (await invoke(store => store.check())).update!;
+    const installed = await invoke(store => store.install({...request, planSha256: refreshed.planSha256}));
+    expect(installed.active.manifestSha256).toBe(next.manifestSha256);
+    expect(resolveActiveQuietOakFloor((await invoke(store => store.read())).active)?.texturePack).toEqual({id: fixture.id, version: 1});
+    await expect(invoke(store => store.install(request))).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_STALE'});
+    await expect(invoke(store => store.restore({activeManifestSha256: next.manifestSha256, previousManifestSha256: '5'.repeat(64)})))
+      .rejects.toMatchObject({code: 'FLOOR_RELEASE_STALE'});
+    const restore = {activeManifestSha256: next.manifestSha256, previousManifestSha256: baseline.manifestSha256};
+    await expect(invoke(store => store.restore(restore))).resolves.toEqual({
+      activeManifestSha256: baseline.manifestSha256, previousManifestSha256: next.manifestSha256,
+    });
+    const returnToRetained = {activeManifestSha256: baseline.manifestSha256, previousManifestSha256: next.manifestSha256};
+    await unlink(join(root, missingKey));
+    await expect(invoke(store => store.restore(returnToRetained))).rejects.toMatchObject({code: 'FLOOR_RELEASE_INTEGRITY'});
+    expect((await invoke(store => store.read())).active).toEqual(baseline);
+    await blobs.putDurable(missingKey, Buffer.from(fixture.bodies.roughness));
+    await expect(invoke(store => store.restore(returnToRetained))).resolves.toEqual({
+      activeManifestSha256: next.manifestSha256, previousManifestSha256: baseline.manifestSha256,
+    });
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+}
+
+test('floor storage preserves active state across cancellation, stale pins and missing bodies', async () => {
+  const releases = new Map<string, AdmittedCatalogue['catalogue']>();
+  let pointer: {active_sha256: string; previous_sha256: string} | undefined;
+  let refuseCas = false;
+  const inTransaction: InTransaction = async work => {
+    const pending = new Map(releases);
+    let next = pointer;
+    const query = async (sql: string, values: unknown[]) => {
+      expect(values[0]).toBe(workspace.workspaceId);
+      const [, a, b] = values;
+      if (sql.startsWith('SELECT a.active_sha256')) return {rows: next ? [{...next, catalogue: pending.get(next.active_sha256)}] : []};
+      if (sql.startsWith('SELECT catalogue')) return {rows: pending.has(String(a)) ? [{catalogue: pending.get(String(a))}] : []};
+      if (sql.startsWith('INSERT INTO workspace_quiet_oak_floor_releases')) {
+        if (!pending.has(String(a))) pending.set(String(a), b as AdmittedCatalogue['catalogue']);
+        return {rowCount: 1};
+      }
+      if (sql.startsWith('INSERT INTO workspace_quiet_oak_floor_active')) {
+        if (refuseCas) { refuseCas = false; return {rowCount: 0}; }
+        if (next ? next.active_sha256 !== b : b !== values[3]) return {rowCount: 0};
+        next = {active_sha256: String(a), previous_sha256: String(b)};
+        return {rowCount: 1};
+      }
+      if (sql.startsWith('UPDATE workspace_quiet_oak_floor_active')) {
+        if (!next || next.active_sha256 !== a || next.previous_sha256 !== b) return {rowCount: 0};
+        next = {active_sha256: String(b), previous_sha256: String(a)};
+        return {rowCount: 1};
+      }
+      throw Error('Unexpected floor storage SQL');
+    };
+    const result = await work({query} as unknown as PoolClient);
+    for (const [sha, catalogue] of pending) releases.set(sha, catalogue);
+    pointer = next;
+    return result;
+  };
+  await verifyStoredFloorTransitions(inTransaction, () => { refuseCas = true; });
+});
+
+const database = process.env.QUIET_OAK_FLOOR_TEST_PG;
+test.skipIf(!database)('floor CAS uses real transactions in an initially empty disposable PostgreSQL database', async () => {
+  const pool = new Pool({connectionString: database});
+  try {
+    const {rows} = await pool.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='public'`);
+    expect(rows, 'Use an empty disposable database').toEqual([]);
+    await pool.query(`CREATE TABLE local_workspaces (id uuid PRIMARY KEY);
+      CREATE FUNCTION immutable_revision() RETURNS trigger LANGUAGE plpgsql AS
+      $$BEGIN RAISE EXCEPTION 'immutable'; END;$$;`);
+    await pool.query(await readFile(new URL('../../../database/native-quiet-oak-floor/058_quiet_oak_floor.sql', import.meta.url), 'utf8'));
+    await pool.query('INSERT INTO local_workspaces(id) VALUES ($1)', [workspace.workspaceId]);
+    await verifyStoredFloorTransitions(work => transaction(pool, work));
+  } finally {
+    await pool.end();
+  }
 });
