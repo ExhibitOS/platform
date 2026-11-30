@@ -64,7 +64,7 @@ vi.mock('@exhibitos/spec/floor-resources', async () => {
     id: fixture.id, version: 1, credit: 'Fixture', source: 'Synthetic material',
     license: 'CC0-1.0', licenseSource: 'Synthetic licence fixture', changes: 'None',
     maps: {color: map('color', 'srgb'), normal: map('normal', 'linear'), roughness: map('roughness', 'linear')},
-    catalogue: {preset: 'wood', defaultRepeatMeters: [0.9, 0.9],
+    catalogue: {preset: 'wood', defaultRepeatMeters: [0.9, 0.9], displayName: {ko: '테스트 바닥재'},
       thumbnail: {...binary('preview', `material-catalogue-thumbnails/${fixture.id}/1/preview.png`, 'image/png'), width: 256, height: 256}},
     notice: binary('notice', `floor-texture-notices/${fixture.id}-1.txt`, 'text/plain; charset=utf-8'),
   }]};
@@ -408,10 +408,18 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
   });
   const active = (path = '/active') => app.inject({method: 'GET', url: floor + path, headers});
   const session = () => app.inject({method: 'GET', url: '/api/v1/auth/session', headers});
+  const materialPath = '/api/v1/tenants/' + request.tenantId + '/studio/materials/private-floor';
+  const materials = () => app.inject({method: 'GET', url: materialPath, headers});
   try {
     const profile = QUIET_OAK_FLOOR_CAPABILITY;
     const {app: stock} = fixtureApp(false);
+    let bundled: unknown;
     try {
+      const materialList = await stock.inject({method: 'GET', url: materialPath, headers});
+      expect(materialList.statusCode, materialList.body).toBe(200);
+      bundled = materialList.json();
+      expect(bundled).toHaveProperty('floor.defaults.texturePack', {id: fixture.id, version: 1});
+      expect(bundled).not.toHaveProperty('activeRelease');
       expect((await stock.inject({method: 'GET', url: floor + '/active', headers})).statusCode).toBe(404);
       const stockSession = (await stock.inject({method: 'GET', url: '/api/v1/auth/session', headers})).json();
       expect(stockSession.quietOakFloorReleaseProfile).toBe(profile);
@@ -426,11 +434,19 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
     expect(activeResponse.headers['cache-control']).toBe('no-store');
     const installed = activeResponse.json();
     expect(installed.previousManifestSha256).toBe(baselineFloor.manifestSha256);
+    const installedList = await materials();
+    expect(installedList.statusCode, installedList.body).toBe(200);
+    const {activeRelease, ...retainedDescriptor} = installedList.json();
+    expect(retainedDescriptor).toEqual(bundled);
+    expect(activeRelease).toEqual({tag: binding.tag, bundleVersion: '1.1.0',
+      manifestSha256: installed.activeManifestSha256, texturePack: {id: fixture.id, version: 1}});
+    expect(h.fetch).not.toHaveBeenCalled();
     const restore = await post('/restore', {activeManifestSha256: installed.activeManifestSha256,
       previousManifestSha256: installed.previousManifestSha256});
     expect(restore.statusCode, restore.body).toBe(200);
     expect(restore.json()).toEqual({profile, activeManifestSha256: baselineFloor.manifestSha256,
       previousManifestSha256: installed.activeManifestSha256});
+    expect((await materials()).json()).toEqual(bundled);
 
     const schemaPin = await pool.query('SELECT sha256 FROM schema_migrations WHERE name=$1', ['058_quiet_oak_floor.sql']);
     await pool.query('UPDATE schema_migrations SET sha256=$1', ['0'.repeat(64)]);
@@ -470,6 +486,7 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
     expect(install.json()).toEqual({profile, tag: binding.tag, active: {bundleVersion: '1.1.0',
       manifestSha256: expected.candidateManifestSha256}, previous: plan.active, downloadedBytes: plan.update.downloadBytes});
     expect((await active()).json()).toEqual(installed);
+    expect((await materials()).json()).toEqual(installedList.json());
     const wrongRestore = await post('/restore', {activeManifestSha256: expected.candidateManifestSha256, previousManifestSha256: '9'.repeat(64)});
     expect(wrongRestore.statusCode).toBe(409);
     expect(wrongRestore.json().code).toBe('FLOOR_RELEASE_STALE');
@@ -534,6 +551,7 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
     live = false;
     expect((await active()).statusCode).toBe(503);
     expect((await session()).json().quietOakFloorUpdateProfile).toBeUndefined();
+    expect((await materials()).json()).toEqual(bundled);
   } finally {
     await app.close();
     await rm(root, {recursive: true, force: true});

@@ -87,6 +87,16 @@ export class WorkspaceFurnishingIntakes {
    }
   });
  }
+ async quietOakFloorSelection(c:PoolClient,s:Session){
+  const selection=this.defaultCatalogue?.floorSelection;
+  if(!selection||!this.writer||s.tenantId!==this.owner.tenantId||s.userId!==this.owner.principalId)return;
+  await this.checkOwner(c,s);
+  try{return await selection(c,()=>this.checkOwner(c,s));}
+  catch(error){
+   if(error instanceof ApiError&&error.code==='FLOOR_RELEASE_UNAVAILABLE')return;
+   throw error;
+  }
+ }
  defaultCatalogueUpdates(c:PoolClient){
   if(!this.defaultCatalogue)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
   return this.defaultCatalogue.updates(c,{

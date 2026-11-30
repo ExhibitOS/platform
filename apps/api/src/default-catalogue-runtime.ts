@@ -13,7 +13,7 @@ import {installedFurnishingCatalogueFile,installedFurnishingDescriptorFor,instal
 import {passiveStockRail} from './default-catalogue-passive-rail.ts';
 import {matchesDefaultCatalogueFile} from './default-catalogue-update-plan.ts';
 import {validateWorkspaceFurnishingGlb} from './workspace-furnishing-glb.ts';
-import {planQuietOakFloorRelease, QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_TAG} from './quiet-oak-floor-release.ts';
+import {planQuietOakFloorRelease, QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_TAG, resolveActiveQuietOakFloor} from './quiet-oak-floor-release.ts';
 import {quietOakFloorUpdates} from './quiet-oak-floor-persistence.ts';
 import {assertQuietOakFloorReady, validateQuietOakFloorCommand, type QuietOakFloorCommand} from './quiet-oak-floor-owner.ts';
 
@@ -55,6 +55,13 @@ export function createDefaultCatalogueRuntime(
   });
   const installedCatalogueIds=new Set(installedFurnishingDescriptors().map(d=>installedFurnishingCatalogueFile(d)?.catalogId));
   const floorManagerVersion = floor?.managerVersion;
+  const floorUpdates = floor && floorManagerVersion !== undefined ? async (
+    client: PoolClient, assertLive: () => Promise<void>, tag?: string, signal?: AbortSignal,
+  ) => {
+    await assertQuietOakFloorReady(client, floorManagerVersion);
+    return quietOakFloorUpdates(client, {workspace, assertLive, signal}, blobs, floorManagerVersion,
+      tag ? floor.source(tag) : undefined, floor.readPackaged);
+  } : undefined;
   return {
     matchesBinding: (owner: DefaultCatalogueWorkspace, store: unknown) =>
       owner.workspaceId === workspace.workspaceId && owner.tenantId === workspace.tenantId && store === blobs,
@@ -63,14 +70,12 @@ export function createDefaultCatalogueRuntime(
       return planQuietOakFloorRelease(tag, floorManagerVersion ?? managerVersion, floor.source(tag), floor.readPackaged);
     } : undefined,
     floorReady: floorManagerVersion !== undefined ? (client: PoolClient) => assertQuietOakFloorReady(client, floorManagerVersion) : undefined,
-    floorOwnerOperation: floor && floorManagerVersion !== undefined ? async (
+    floorOwnerOperation: floorUpdates ? async (
       client: PoolClient, command: QuietOakFloorCommand, assertLive: () => Promise<void>, signal?: AbortSignal,
     ) => {
       validateQuietOakFloorCommand(command);
-      await assertQuietOakFloorReady(client, floorManagerVersion);
       const tag = 'tag' in command ? command.tag : undefined;
-      const updates = quietOakFloorUpdates(client, {workspace, assertLive, signal}, blobs, floorManagerVersion,
-        tag ? floor.source(tag) : undefined, floor.readPackaged);
+      const updates = await floorUpdates(client, assertLive, tag, signal);
       const profile = QUIET_OAK_FLOOR_CAPABILITY;
       switch (command.action) {
         case 'read': {
@@ -81,6 +86,14 @@ export function createDefaultCatalogueRuntime(
         case 'install': return {...await updates.install(command.expected), profile, tag: command.tag};
         case 'restore': return {...await updates.restore(command.expected), profile};
       }
+    } : undefined,
+    floorSelection: floorUpdates ? async (client: PoolClient, assertLive: () => Promise<void>) => {
+      const {active} = await (await floorUpdates(client, assertLive)).read();
+      const selection = resolveActiveQuietOakFloor(active);
+      if (!selection) return;
+      const {bundleVersion} = active.catalogue;
+      return {tag: 'floor-v' + bundleVersion, bundleVersion, manifestSha256: active.manifestSha256,
+        texturePack: selection.texturePack};
     } : undefined,
     updates(client: PoolClient, hosts: HostSupport) {
       const capabilities = new Set([

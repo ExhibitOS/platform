@@ -283,10 +283,16 @@ export function registerAuth(app:FastifyInstance,pool:Pool,input:AuthConfig,stor
 
  const furnishingRole=(s:Session)=>{if(!['admin','artist','curator'].includes(s.role))throw new ApiError(403,'FORBIDDEN');};
  app.get(`${prefix}/studio/materials`,call(false,async(_c,s)=>{furnishingRole(s);return surfaceMaterialCatalog(input.mode==='local'?s.tenantId:undefined);}));
- app.get(`${prefix}/studio/materials/private-floor`,call(false,async(_c,s)=>{
+ app.get(`${prefix}/studio/materials/private-floor`,call(false,async(c,s)=>{
   furnishingRole(s);
   if(input.mode!=='local')throw new ApiError(404,'MATERIAL_CATALOG_UNAVAILABLE');
-  return privateFloorMaterialCatalog(s.tenantId);
+  const listing=privateFloorMaterialCatalog(s.tenantId);
+  if(!runtimeAvailable?.()||!workspaceFurnishing?.hasQuietOakFloorUpdate())return listing;
+  const activeRelease=await workspaceFurnishing.quietOakFloorSelection(c,s);
+  if(!activeRelease||!runtimeAvailable())return listing;
+  if(activeRelease.texturePack.id!==listing.floor.id||activeRelease.texturePack.version!==listing.floor.version)
+   throw new ApiError(409,'FLOOR_RELEASE_INTEGRITY');
+  return {...listing,activeRelease};
  }));
  app.get(`${prefix}/studio/materials/:id/:version/preview`,call(false,async(_c,s,req,reply)=>{
   furnishingRole(s);
