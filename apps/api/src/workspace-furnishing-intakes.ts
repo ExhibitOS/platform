@@ -7,7 +7,7 @@ import type {ChildProcess} from 'node:child_process';
 import type {Pool,PoolClient} from 'pg';
 import {sha256,type BlobStore} from '@exhibitos/storage';
 import {BENCH_BASECOLOR_PREPARATION_POLICY,INFO_STAND_PREPARATION_POLICY,isDeclaredFurnishingPreparationOwner,artworkFrameModel,isWorkspaceFitReceipt,portalFinishModel,type WorkspaceFitReceipt,validWorkspaceFurnishingDeclaration,type WorkspaceFurnishingDeclaration,type WorkspaceFurnishingDescriptor,type WorkspaceInfoStandPreparationReceipt} from '@exhibitos/studio-contract';
-import {ApiError,uuid,type Session} from './auth.ts';
+import {ApiError,uuid,type Auth,type Session} from './auth.ts';
 import {allowedRights,validRights} from './rights.ts';
 import {validateWorkspaceFurnishingGlb} from './workspace-furnishing-glb.ts';
 import {FRAME_PREPARATION_POLICY,framePreparationPair} from './frame-preparation.ts';
@@ -19,6 +19,7 @@ import {WorkspaceFurnishingReferenceError} from './api-error.ts';
 import {installedFurnishingCatalogueFile,installedFurnishingDescriptors,installedFurnishingDescriptorFor,installedWorkspaceBenchSeat,readInstalledFurnishingModel} from './installed-workspace-furnishing.ts';
 import {defaultCatalogueBodyKey,defaultCatalogueBodyPrefix} from './default-catalogue-persistence.ts';
 import type {createDefaultCatalogueRuntime} from './default-catalogue-runtime.ts';
+import {runQuietOakFloorOwner, type QuietOakFloorCommand} from './quiet-oak-floor-owner.ts';
 import {FRAME_IMAGE_FIT_LIMITS,lightDetailsFor,WORKSPACE_FURNISHING_NAMESPACE,type FrameImageFit,type WorkspaceFurnishings} from '@exhibitos/studio-contract';
 import {decodePngPixels} from './png-pixels.ts';
 import {PRODUCT_IMAGE_LIMITS} from './product-image-preparation.ts';
@@ -57,6 +58,13 @@ export class WorkspaceFurnishingIntakes {
  quietOakFloorPlan(tag:string){
   if(!this.defaultCatalogue?.floorPlan)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
   return this.defaultCatalogue.floorPlan(tag);
+ }
+ async quietOakFloorOwnerOperation(auth:Auth,request:Parameters<typeof runQuietOakFloorOwner>[1],command:QuietOakFloorCommand){
+  const operation=this.defaultCatalogue?.floorOwnerOperation,writer=this.writer;
+  if(!operation||!writer)throw new ApiError(503,'FLOOR_RELEASE_UNAVAILABLE');
+  return runQuietOakFloorOwner(auth,request,{
+   authorize:(client,session)=>this.checkOwner(client,session),assertWriterLive:()=>writer.assertLive(),
+  },command.action==='install'||command.action==='restore',(client,assertLive)=>operation(client,command,assertLive,request.signal));
  }
  defaultCatalogueUpdates(c:PoolClient){
   if(!this.defaultCatalogue)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');

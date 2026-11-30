@@ -13,7 +13,9 @@ import {installedFurnishingCatalogueFile,installedFurnishingDescriptorFor,instal
 import {passiveStockRail} from './default-catalogue-passive-rail.ts';
 import {matchesDefaultCatalogueFile} from './default-catalogue-update-plan.ts';
 import {validateWorkspaceFurnishingGlb} from './workspace-furnishing-glb.ts';
-import {planQuietOakFloorRelease, QUIET_OAK_FLOOR_TAG} from './quiet-oak-floor-release.ts';
+import {planQuietOakFloorRelease, QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_TAG} from './quiet-oak-floor-release.ts';
+import {quietOakFloorUpdates} from './quiet-oak-floor-persistence.ts';
+import {assertQuietOakFloorReady, validateQuietOakFloorCommand, type QuietOakFloorCommand} from './quiet-oak-floor-owner.ts';
 
 const frameCapability = 'workspace-artwork-frame-models-v1';
 const reusableFitCapability = 'source-bound-fit-v1';
@@ -58,6 +60,25 @@ export function createDefaultCatalogueRuntime(
     floorPlan: floor ? (tag: string) => {
       if (!QUIET_OAK_FLOOR_TAG.test(tag)) throw new ApiError(400, 'INVALID_INPUT');
       return planQuietOakFloorRelease(tag, managerVersion, floor.source(tag), floor.readPackaged);
+    } : undefined,
+    floorOwnerOperation: floor ? async (
+      client: PoolClient, command: QuietOakFloorCommand, assertLive: () => Promise<void>, signal?: AbortSignal,
+    ) => {
+      validateQuietOakFloorCommand(command);
+      await assertQuietOakFloorReady(client, managerVersion);
+      const tag = 'tag' in command ? command.tag : undefined;
+      const updates = quietOakFloorUpdates(client, {workspace, assertLive, signal}, blobs, managerVersion,
+        tag ? floor.source(tag) : undefined, floor.readPackaged);
+      const profile = QUIET_OAK_FLOOR_CAPABILITY;
+      switch (command.action) {
+        case 'read': {
+          const {active, previousSha256} = await updates.read();
+          return {profile, activeManifestSha256: active.manifestSha256, previousManifestSha256: previousSha256 ?? null};
+        }
+        case 'check': return {...await updates.check(), profile, tag: command.tag};
+        case 'install': return {...await updates.install(command.expected), profile, tag: command.tag};
+        case 'restore': return {...await updates.restore(command.expected), profile};
+      }
     } : undefined,
     updates(client: PoolClient, hosts: HostSupport) {
       const capabilities = new Set([

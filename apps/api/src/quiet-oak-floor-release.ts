@@ -15,8 +15,8 @@ export const QUIET_OAK_FLOOR_MANIFEST = 'quiet-oak-floor-release-v1.json';
 const invalid = () => new ApiError(422, 'FLOOR_RELEASE_INVALID');
 const untrusted = () => new ApiError(403, 'FLOOR_RELEASE_UNTRUSTED');
 const digest = (body: Uint8Array | string) => createHash('sha256').update(body).digest('hex');
-const semver = /^(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})$/;
-export const QUIET_OAK_FLOOR_TAG = new RegExp('^floor-v' + semver.source.slice(1));
+export const QUIET_OAK_FLOOR_VERSION = /^(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})$/;
+export const QUIET_OAK_FLOOR_TAG = new RegExp('^floor-v' + QUIET_OAK_FLOOR_VERSION.source.slice(1));
 
 function builtInFloor() {
   const pack = FLOOR_RESOURCE_PACKS.find(item => item.id === 'quiet-oak-herringbone' && item.version === 1);
@@ -131,7 +131,7 @@ export function quietOakFloorReleaseSource(
     const floor = builtInFloor();
     const bundleVersion = binding.tag.slice('floor-v'.length);
     const minimumManagerVersion = (candidate as {minimumManagerVersion?: unknown} | null)?.minimumManagerVersion;
-    if (!semver.test(bundleVersion) || typeof minimumManagerVersion !== 'string' || !semver.test(minimumManagerVersion) ||
+    if (!QUIET_OAK_FLOOR_VERSION.test(bundleVersion) || typeof minimumManagerVersion !== 'string' || !QUIET_OAK_FLOOR_VERSION.test(minimumManagerVersion) ||
         !isDeepStrictEqual(candidate, {
           schema: QUIET_OAK_FLOOR_SCHEMA, bundleVersion, sourceCommit: binding.refSha, minimumManagerVersion, floor,
         })) throw invalid();

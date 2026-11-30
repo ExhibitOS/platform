@@ -13,6 +13,8 @@ import {DefaultCatalogueUpdates, type AdmittedCatalogue} from './default-catalog
 import {DEFAULT_CATALOGUE_GITHUB_ISSUER} from './default-catalogue-github-attestation.ts';
 import {githubQuietOakFloorSource} from './default-catalogue-github-source.ts';
 import {defaultCatalogueBodyKey} from './default-catalogue-persistence.ts';
+import {assertQuietOakFloorReady, runQuietOakFloorOwner} from './quiet-oak-floor-owner.ts';
+import {Auth, type Session} from './auth.ts';
 import {quietOakFloorUpdates} from './quiet-oak-floor-persistence.ts';
 import {
   QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_MANIFEST, QUIET_OAK_FLOOR_SCHEMA,
@@ -220,8 +222,8 @@ async function verifyStoredFloorTransitions(inTransaction: InTransaction, refuse
   const blobs = new FileBlobStore(root), h = harness(), baseline = quietOakFloorBaseline();
   const missing = manifestDto().floor.files.roughness;
   const missingKey = defaultCatalogueBodyKey(workspace.tenantId, missing.sha256);
-  const invoke = <T>(action: (store: ReturnType<typeof quietOakFloorUpdates>) => Promise<T>, signal?: AbortSignal, assertLive = async () => {}) =>
-    inTransaction(client => action(quietOakFloorUpdates(client, {workspace, signal, assertLive}, blobs, managerVersion, h.source,
+  const invoke = <T>(action: (store: ReturnType<typeof quietOakFloorUpdates>) => Promise<T>, signal?: AbortSignal, assertLive: (client: PoolClient) => Promise<void> = async () => {}, version = managerVersion) =>
+    inTransaction(client => action(quietOakFloorUpdates(client, {workspace, signal, assertLive: () => assertLive(client)}, blobs, version, h.source,
       async file => h.cache.get(file.sha256))));
 
   try {
@@ -249,7 +251,20 @@ async function verifyStoredFloorTransitions(inTransaction: InTransaction, refuse
     }
     // A refused activation may have cached validated bodies, changing the delta.
     const refreshed = (await invoke(store => store.check())).update!;
-    const installed = await invoke(store => store.install({...request, planSha256: refreshed.planSha256}));
+    const install = {...request, planSha256: refreshed.planSha256};
+    const revoked = Error('fixture owner revoked after pointer write');
+    let sawUncommittedPointer = false;
+    await expect(invoke(store => store.install(install), undefined, async client => {
+      const result = await client.query('SELECT active_sha256 FROM workspace_quiet_oak_floor_active WHERE workspace_id=$1', [workspace.workspaceId]);
+      if (result.rows[0]?.active_sha256 === next.manifestSha256) {
+        sawUncommittedPointer = true;
+        throw revoked;
+      }
+    })).rejects.toBe(revoked);
+    expect(sawUncommittedPointer).toBe(true);
+    expect(await invoke(store => store.read())).toEqual({active: baseline, previousSha256: undefined});
+    const retry = (await invoke(store => store.check())).update!;
+    const installed = await invoke(store => store.install({...install, planSha256: retry.planSha256}));
     expect(installed.active.manifestSha256).toBe(next.manifestSha256);
     expect(resolveActiveQuietOakFloor((await invoke(store => store.read())).active)?.texturePack).toEqual({id: fixture.id, version: 1});
     await expect(invoke(store => store.install(request))).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_STALE'});
@@ -260,6 +275,9 @@ async function verifyStoredFloorTransitions(inTransaction: InTransaction, refuse
       activeManifestSha256: baseline.manifestSha256, previousManifestSha256: next.manifestSha256,
     });
     const returnToRetained = {activeManifestSha256: baseline.manifestSha256, previousManifestSha256: next.manifestSha256};
+    await expect(invoke(store => store.restore(returnToRetained), undefined, undefined, '0.9.0'))
+      .rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_INCOMPATIBLE'});
+    expect((await invoke(store => store.read())).active).toEqual(baseline);
     await unlink(join(root, missingKey));
     await expect(invoke(store => store.restore(returnToRetained))).rejects.toMatchObject({code: 'FLOOR_RELEASE_INTEGRITY'});
     expect((await invoke(store => store.read())).active).toEqual(baseline);
@@ -282,6 +300,7 @@ test('floor storage preserves active state across cancellation, stale pins and m
     const query = async (sql: string, values: unknown[]) => {
       expect(values[0]).toBe(workspace.workspaceId);
       const [, a, b] = values;
+      if (sql.startsWith('SELECT active_sha256')) return {rows: next ? [next] : []};
       if (sql.startsWith('SELECT a.active_sha256')) return {rows: next ? [{...next, catalogue: pending.get(next.active_sha256)}] : []};
       if (sql.startsWith('SELECT catalogue')) return {rows: pending.has(String(a)) ? [{catalogue: pending.get(String(a))}] : []};
       if (sql.startsWith('INSERT INTO workspace_quiet_oak_floor_releases')) {
@@ -309,6 +328,33 @@ test('floor storage preserves active state across cancellation, stale pins and m
   await verifyStoredFloorTransitions(inTransaction, () => { refuseCas = true; });
 });
 
+test('floor owner checks before commit and reports uncertainty if the writer is lost during commit', async () => {
+  const client = {} as PoolClient;
+  const session = {expiresAt: new Date(Date.now() + 60_000).toISOString()} as Session;
+  const request = {token: 'fixture-token', tenantId: workspace.tenantId, csrf: 'fixture-csrf'};
+  const revoked = Error('fixture writer revoked');
+  let live = true;
+  let commit = false;
+  const assertWriterLive = async () => { if (!live) throw revoked; };
+  const owner = {authorize: assertWriterLive, assertWriterLive};
+  const auth: Pick<Auth, 'requestForNativeWorkspaceMutation'> = {
+    async requestForNativeWorkspaceMutation(token, tenant, csrf, work) {
+      expect([token, tenant, csrf]).toEqual([request.token, request.tenantId, request.csrf]);
+      const result = await work(client, session);
+      commit = true;
+      live = false;
+      return result;
+    },
+  };
+  await expect(runQuietOakFloorOwner(auth, request, owner, true, async () => { live = false; }))
+    .rejects.toBe(revoked);
+  expect(commit).toBe(false);
+  live = true;
+  await expect(runQuietOakFloorOwner(auth, request, owner, true, async () => 'result'))
+    .rejects.toMatchObject({code: 'FLOOR_RELEASE_OUTCOME_UNCONFIRMED'});
+  expect(commit).toBe(true);
+});
+
 const database = process.env.QUIET_OAK_FLOOR_TEST_PG;
 test.skipIf(!database)('floor CAS uses real transactions in an initially empty disposable PostgreSQL database', async () => {
   const pool = new Pool({connectionString: database});
@@ -319,9 +365,44 @@ test.skipIf(!database)('floor CAS uses real transactions in an initially empty d
     await pool.query(`CREATE TABLE local_workspaces (id uuid PRIMARY KEY);
       CREATE FUNCTION immutable_revision() RETURNS trigger LANGUAGE plpgsql AS
       $$BEGIN RAISE EXCEPTION 'immutable'; END;$$;`);
-    await pool.query(await readFile(new URL('../../../database/native-quiet-oak-floor/058_quiet_oak_floor.sql', import.meta.url), 'utf8'));
+    await expect(transaction(pool, client => assertQuietOakFloorReady(client, managerVersion)))
+      .rejects.toMatchObject({code: 'FLOOR_RELEASE_UNAVAILABLE'});
+    const schema = await readFile(new URL('../../../database/native-quiet-oak-floor/058_quiet_oak_floor.sql', import.meta.url), 'utf8');
+    await pool.query(`CREATE TABLE schema_migrations (name text PRIMARY KEY, sha256 text NOT NULL)`);
+    await pool.query(schema);
+    await pool.query('INSERT INTO schema_migrations VALUES ($1,$2)', ['058_quiet_oak_floor.sql', '0'.repeat(64)]);
+    await expect(transaction(pool, client => assertQuietOakFloorReady(client, managerVersion)))
+      .rejects.toMatchObject({code: 'FLOOR_RELEASE_UNAVAILABLE'});
+    await pool.query('UPDATE schema_migrations SET sha256=$1', [digest(schema)]);
+    await expect(transaction(pool, client => assertQuietOakFloorReady(client, '1.0.0-pre')))
+      .rejects.toMatchObject({code: 'FLOOR_RELEASE_UNAVAILABLE'});
+    await transaction(pool, client => assertQuietOakFloorReady(client, managerVersion));
     await pool.query('INSERT INTO local_workspaces(id) VALUES ($1)', [workspace.workspaceId]);
-    await verifyStoredFloorTransitions(work => transaction(pool, work));
+    const userId = '10000000-0000-4000-8000-000000000003';
+    const id = '10000000-0000-4000-8000-000000000004';
+    const request = {token: 'a'.repeat(43), tenantId: workspace.tenantId, csrf: 'fixture-floor-csrf'};
+    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY, disabled boolean NOT NULL);
+      CREATE TABLE tenants (id uuid PRIMARY KEY, deleted_at timestamptz);
+      CREATE TABLE memberships (tenant_id uuid NOT NULL, user_id uuid NOT NULL, role text NOT NULL);
+      CREATE TABLE auth_sessions (id uuid PRIMARY KEY, token_hash text NOT NULL, csrf_hash text NOT NULL,
+        csrf_token text NOT NULL, tenant_id uuid NOT NULL, user_id uuid NOT NULL, expires_at timestamptz NOT NULL, revoked boolean NOT NULL);`);
+    await pool.query('INSERT INTO users VALUES ($1,false)', [userId]);
+    await pool.query('INSERT INTO tenants VALUES ($1,NULL)', [request.tenantId]);
+    await pool.query("INSERT INTO memberships VALUES ($1,$2,'admin')", [request.tenantId,userId]);
+    await pool.query("INSERT INTO auth_sessions VALUES ($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '5 minutes',false)",
+      [id,digest(request.token),digest(request.csrf),request.csrf,request.tenantId,userId]);
+    const auth = new Auth(pool);
+    const owner = {
+      async authorize(client: PoolClient, session: Session) {
+        expect(session).toMatchObject({userId, tenantId: request.tenantId, role: 'admin'});
+        expect((await client.query('SELECT id FROM local_workspaces WHERE id=$1', [workspace.workspaceId])).rowCount).toBe(1);
+      },
+      async assertWriterLive() {},
+    };
+    await verifyStoredFloorTransitions(work => runQuietOakFloorOwner(auth, request, owner, true, async client => {
+      await assertQuietOakFloorReady(client, managerVersion);
+      return work(client);
+    }));
   } finally {
     await pool.end();
   }

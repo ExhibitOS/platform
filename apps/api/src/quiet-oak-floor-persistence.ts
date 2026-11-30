@@ -4,13 +4,13 @@ import type {PoolClient} from 'pg';
 import type {FileBlobStore} from '@exhibitos/storage';
 import {ApiError} from './api-error.ts';
 import {defaultCatalogueBodyKey, type DefaultCatalogueWorkspace} from './default-catalogue-persistence.ts';
-import {matchesDefaultCatalogueFile, type DefaultCatalogueFile} from './default-catalogue-update-plan.ts';
+import {compareVersions, matchesDefaultCatalogueFile, type DefaultCatalogueFile} from './default-catalogue-update-plan.ts';
 import {
   DefaultCatalogueUpdates, type AdmittedCatalogue, type DefaultCatalogueActivation, type DefaultCataloguePersistence, type DefaultCatalogueSource,
 } from './default-catalogue-update.ts';
 import {QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_SCHEMA, quietOakFloorBaseline, resolveActiveQuietOakFloor} from './quiet-oak-floor-release.ts';
 
-type RestoreExpectation = {activeManifestSha256: string; previousManifestSha256: string};
+export type QuietOakFloorRestore = {activeManifestSha256: string; previousManifestSha256: string};
 type FloorOwner = {workspace: DefaultCatalogueWorkspace; assertLive(): Promise<void>; signal?: AbortSignal};
 const sha256 = /^[a-f0-9]{64}$/;
 const integrity = () => new ApiError(409, 'FLOOR_RELEASE_INTEGRITY');
@@ -21,7 +21,7 @@ const stale = () => new ApiError(409, 'FLOOR_RELEASE_STALE');
  * back SQL in that transaction; durable verified cache bodies may remain. */
 export function quietOakFloorUpdates(
   client: PoolClient, owner: FloorOwner, blobs: FileBlobStore, managerVersion: string,
-  source: DefaultCatalogueSource,
+  source: DefaultCatalogueSource | undefined,
   readPackaged: (file: DefaultCatalogueFile) => Promise<Uint8Array | undefined>,
 ) {
   const {workspaceId, tenantId} = owner.workspace;
@@ -111,7 +111,7 @@ export function quietOakFloorUpdates(
     },
   } satisfies DefaultCataloguePersistence;
 
-  const updates = new DefaultCatalogueUpdates(receiver, source, persistence, async candidate => {
+  const updates = source && new DefaultCatalogueUpdates(receiver, source, persistence, async candidate => {
     if (!resolveActiveQuietOakFloor(checkRelease(candidate))) throw integrity();
     await fence();
   });
@@ -125,22 +125,27 @@ export function quietOakFloorUpdates(
     },
     async check() {
       await fence();
+      if (!updates) throw new ApiError(503, 'FLOOR_RELEASE_UNAVAILABLE');
       const plan = await updates.check();
       await fence();
       return plan;
     },
     async install(expected: DefaultCatalogueActivation) {
       await fence();
+      if (!updates) throw new ApiError(503, 'FLOOR_RELEASE_UNAVAILABLE');
       const result = await updates.install(expected);
       await fence();
       return result;
     },
-    async restore(expected: RestoreExpectation) {
+    async restore(expected: QuietOakFloorRestore) {
       await fence();
       const {active, previousSha256} = await readActive();
       if (active.manifestSha256 !== expected.activeManifestSha256 ||
           previousSha256 === undefined || previousSha256 !== expected.previousManifestSha256) throw stale();
       const previous = await readRetained(previousSha256);
+      if (compareVersions(managerVersion, previous.catalogue.minimumManagerVersion) < 0) {
+        throw new ApiError(409, 'DEFAULT_CATALOGUE_INCOMPATIBLE');
+      }
       for (const file of previous.catalogue.items.flatMap(item => item.files)) {
         if (!await readDurable(file)) throw integrity();
       }
