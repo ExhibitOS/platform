@@ -22,6 +22,25 @@ const schemaErrors = (validate) =>
     .slice(0, 100)
     .map((error) => issue("SCHEMA_INVALID", error.instancePath, error.keyword));
 
+// Keep the browser-safe adapter in parity with the pinned Spec exhibition validator.
+const defaultExtensionBytes = 16 * 1024;
+const exhibitionExtensionBudgets = new Map([
+  ["org.exhibitos.studio/light-details", { rows: "lights", count: 160, kib: 96 }],
+  ["org.exhibitos.studio/light-attachments", { rows: "lights", count: 160, kib: 48 }],
+  ["org.exhibitos.studio/installation", { rows: "placements", count: 128, kib: 64 }],
+]);
+
+function exhibitionExtensionBytes(name, value) {
+  const budget = exhibitionExtensionBudgets.get(name);
+  if (
+    !budget || value === null || typeof value !== "object" || Array.isArray(value) ||
+    !Object.hasOwn(value, "version") || value.version !== 1 || Object.keys(value).length !== 2 ||
+    !Object.hasOwn(value, budget.rows) || !Array.isArray(value[budget.rows]) ||
+    value[budget.rows].length > budget.count
+  ) return defaultExtensionBytes;
+  return budget.kib * 1024;
+}
+
 // Bound JSON before schema recursion/hashing; reject values JSON.stringify would silently alter.
 function jsonErrors(value) {
   const errors = [],
@@ -757,15 +776,17 @@ export function validateExhibition(revision, { publicationTime, archiveProfile }
     ]),
   ])
     if (extensions)
-      for (const [name, value] of Object.entries(extensions))
-        if (utf8Length(sortedJson(value)) > 16384)
+      for (const [name, value] of Object.entries(extensions)) {
+        const limit = path === "/extensions" ? exhibitionExtensionBytes(name, value) : defaultExtensionBytes;
+        if (utf8Length(sortedJson(value)) > limit)
           errors.push(
             issue(
               "EXTENSION_LIMIT",
               path + "/" + pointer(name),
-              "Each extension is at most 16KiB",
+              `Each extension is at most ${limit / 1024}KiB`,
             ),
           );
+      }
   return result(errors);
 }
 export function validateLifecycle(document, { archiveProfile } = {}) {
