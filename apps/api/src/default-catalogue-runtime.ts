@@ -13,6 +13,9 @@ import {installedFurnishingCatalogueFile,installedFurnishingDescriptorFor,instal
 import {passiveStockRail} from './default-catalogue-passive-rail.ts';
 import {matchesDefaultCatalogueFile} from './default-catalogue-update-plan.ts';
 import {validateWorkspaceFurnishingGlb} from './workspace-furnishing-glb.ts';
+import {planQuietOakFloorRelease, QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_TAG, resolveActiveQuietOakFloor} from './quiet-oak-floor-release.ts';
+import {quietOakFloorUpdates} from './quiet-oak-floor-persistence.ts';
+import {assertQuietOakFloorReady, validateQuietOakFloorCommand, type QuietOakFloorCommand} from './quiet-oak-floor-owner.ts';
 
 const frameCapability = 'workspace-artwork-frame-models-v1';
 const reusableFitCapability = 'source-bound-fit-v1';
@@ -39,6 +42,7 @@ export function createDefaultCatalogueRuntime(
   managerVersion: string,
   readPackaged: (file: DefaultCatalogueFile) => Promise<Uint8Array | undefined>,
   sourceFactory: (admit: SourceAdmission) => DefaultCatalogueSource,
+  floor?: {managerVersion?: string; source(tag: string): DefaultCatalogueSource; readPackaged(file: DefaultCatalogueFile): Promise<Uint8Array | undefined>},
 ) {
   const builtIn = admitDefaultCatalogueRelease(baseline.metadata, baseline.manifest, baseline.tag, baseline.commit,
     // Already validated and sealed by the runtime package producer.
@@ -50,9 +54,47 @@ export function createDefaultCatalogueRuntime(
     return packaged?.bytes === file.bytes ? readPackaged(packaged) : undefined;
   });
   const installedCatalogueIds=new Set(installedFurnishingDescriptors().map(d=>installedFurnishingCatalogueFile(d)?.catalogId));
+  const floorManagerVersion = floor?.managerVersion;
+  const floorUpdates = floor && floorManagerVersion !== undefined ? async (
+    client: PoolClient, assertLive: () => Promise<void>, tag?: string, signal?: AbortSignal,
+  ) => {
+    await assertQuietOakFloorReady(client, floorManagerVersion);
+    return quietOakFloorUpdates(client, {workspace, assertLive, signal}, blobs, floorManagerVersion,
+      tag ? floor.source(tag) : undefined, floor.readPackaged);
+  } : undefined;
   return {
     matchesBinding: (owner: DefaultCatalogueWorkspace, store: unknown) =>
       owner.workspaceId === workspace.workspaceId && owner.tenantId === workspace.tenantId && store === blobs,
+    floorPlan: floor ? (tag: string) => {
+      if (!QUIET_OAK_FLOOR_TAG.test(tag)) throw new ApiError(400, 'INVALID_INPUT');
+      return planQuietOakFloorRelease(tag, floorManagerVersion ?? managerVersion, floor.source(tag), floor.readPackaged);
+    } : undefined,
+    floorReady: floorManagerVersion !== undefined ? (client: PoolClient) => assertQuietOakFloorReady(client, floorManagerVersion) : undefined,
+    floorOwnerOperation: floorUpdates ? async (
+      client: PoolClient, command: QuietOakFloorCommand, assertLive: () => Promise<void>, signal?: AbortSignal,
+    ) => {
+      validateQuietOakFloorCommand(command);
+      const tag = 'tag' in command ? command.tag : undefined;
+      const updates = await floorUpdates(client, assertLive, tag, signal);
+      const profile = QUIET_OAK_FLOOR_CAPABILITY;
+      switch (command.action) {
+        case 'read': {
+          const {active, previousSha256} = await updates.read();
+          return {profile, activeManifestSha256: active.manifestSha256, previousManifestSha256: previousSha256 ?? null};
+        }
+        case 'check': return {...await updates.check(), profile, tag: command.tag};
+        case 'install': return {...await updates.install(command.expected), profile, tag: command.tag};
+        case 'restore': return {...await updates.restore(command.expected), profile};
+      }
+    } : undefined,
+    floorSelection: floorUpdates ? async (client: PoolClient, assertLive: () => Promise<void>) => {
+      const {active} = await (await floorUpdates(client, assertLive)).read();
+      const selection = resolveActiveQuietOakFloor(active);
+      if (!selection) return;
+      const {bundleVersion} = active.catalogue;
+      return {tag: 'floor-v' + bundleVersion, bundleVersion, manifestSha256: active.manifestSha256,
+        texturePack: selection.texturePack};
+    } : undefined,
     updates(client: PoolClient, hosts: HostSupport) {
       const capabilities = new Set([
         frameCapability,defaultSeatCapability,

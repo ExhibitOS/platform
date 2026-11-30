@@ -1,3 +1,4 @@
+import {QUIET_OAK_FLOOR_MIGRATION,QUIET_OAK_FLOOR_MIGRATION_SHA256,verifyQuietOakFloorMigration} from '../../../scripts/native-oex-normal-catalog.mjs';
 import {BENCH_AFTER_TERMINAL_MIGRATION,BENCH_AFTER_TERMINAL_SHA256} from '../../../scripts/native-oex-normal-catalog.mjs';
 import {BENCH_BASECOLOR_MIGRATION,BENCH_BASECOLOR_SHA256} from '../../../scripts/native-oex-normal-catalog.mjs';
 import {CURRENT_IMAGE_THUMBNAIL_MIGRATION,CURRENT_IMAGE_THUMBNAIL_MIGRATION_SHA256} from './current-image-thumbnail-schema.ts';
@@ -15,7 +16,7 @@ const FURNISHING_THUMBNAIL_SHA256 = '8461cad231b80c109b1aaedcef6e1a4d599143313fa
 const INFO_STAND_MIGRATION = '048_workspace_info_stand_preparation.sql';
 const INFO_STAND_SHA256 = '5f41eba8cff108ee545e7454ca5ef3757087335c7650c95660ef1022d6698ca6';
 
-export interface LifecycleConfig { migrationDirectory: string; defaultCatalogueMigrationDirectory?:string; supplementalMigrationDirectory?:string; supplementalMigrationNames?:readonly string[]; workspaceImportMigrationDirectory?:string; workspaceWallImportMigrationDirectory?:string; workspaceFurnishingMigrationDirectory?:string; workspaceFurnishingWriterMigrationDirectory?:string; workspaceFurnishingPublicationMigrationDirectory?:string; workspaceMaterialPublicationMigrationDirectory?:string; workspaceMaterialMultimapMigrationDirectory?:string; workspaceFramePreparationMigrationDirectory?:string; hayesOriginalMigrationDirectory?:string; hayesDispositionMigrationDirectory?:string; hayesReleaseMigrationDirectory?:string; modelPreparationMigrationDirectory?:string; freshImageMigrationDirectory?:string; largeModelMigrationDirectory?:string; infoStandPreparationMigrationDirectory?:string; workspaceFurnishingThumbnailMigrationDirectory?:string; currentImageThumbnailMigrationDirectory?:string; gpuModelPreparationMigrationDirectory?:string; benchBaseColorMigrationDirectory?:string; currentWorkspaceRailMigrationDirectory?:string; hayesPreopenTerminalMigrationDirectory?:string; benchAfterTerminalMigrationDirectory?:string; webRoot: string; blobRoot: string; storageCheck?: () => Promise<void> }
+export interface LifecycleConfig { migrationDirectory: string; defaultCatalogueMigrationDirectory?:string; quietOakFloorMigrationDirectory?:string; supplementalMigrationDirectory?:string; supplementalMigrationNames?:readonly string[]; workspaceImportMigrationDirectory?:string; workspaceWallImportMigrationDirectory?:string; workspaceFurnishingMigrationDirectory?:string; workspaceFurnishingWriterMigrationDirectory?:string; workspaceFurnishingPublicationMigrationDirectory?:string; workspaceMaterialPublicationMigrationDirectory?:string; workspaceMaterialMultimapMigrationDirectory?:string; workspaceFramePreparationMigrationDirectory?:string; hayesOriginalMigrationDirectory?:string; hayesDispositionMigrationDirectory?:string; hayesReleaseMigrationDirectory?:string; modelPreparationMigrationDirectory?:string; freshImageMigrationDirectory?:string; largeModelMigrationDirectory?:string; infoStandPreparationMigrationDirectory?:string; workspaceFurnishingThumbnailMigrationDirectory?:string; currentImageThumbnailMigrationDirectory?:string; gpuModelPreparationMigrationDirectory?:string; benchBaseColorMigrationDirectory?:string; currentWorkspaceRailMigrationDirectory?:string; hayesPreopenTerminalMigrationDirectory?:string; benchAfterTerminalMigrationDirectory?:string; webRoot: string; blobRoot: string; storageCheck?: () => Promise<void> }
 export interface Readiness {
   schemaVersion: '1.0.0-draft.1'; protocolVersion: '1'; platformVersion: '0.1.0'; ready: boolean;
   services: {name: string; status: 'ready' | 'unavailable'}[];
@@ -55,6 +56,10 @@ export async function readiness(pool: Pool, config: LifecycleConfig): Promise<Re
       const catalogueDirectory=config.defaultCatalogueMigrationDirectory;
       if(catalogueDirectory&&JSON.stringify(await readdir(catalogueDirectory))!==JSON.stringify(['057_default_catalogue.sql']))
         throw new Error('invalid default catalogue');
+      const floorDirectory=config.quietOakFloorMigrationDirectory;
+      if(files.some(file=>file.name===QUIET_OAK_FLOOR_MIGRATION)||floorDirectory&&!catalogueDirectory)
+        throw new Error('invalid Quiet Oak floor catalog');
+      if(floorDirectory)await verifyQuietOakFloorMigration(floorDirectory);
       const terminalDirectory=config.hayesPreopenTerminalMigrationDirectory;
       if(terminalDirectory&&!files.some(file=>file.path===join(terminalDirectory,HAYES_PREOPEN_TERMINAL_MIGRATION)))
         throw new Error('invalid Hayes pre-OPEN terminal catalog');
@@ -81,6 +86,10 @@ export async function readiness(pool: Pool, config: LifecycleConfig): Promise<Re
           throw new Error('invalid bench successor migration');
         return {name, sha256};
       }));
+      if(floorDirectory){
+        expected.push({name:QUIET_OAK_FLOOR_MIGRATION,sha256:QUIET_OAK_FLOOR_MIGRATION_SHA256});
+        expected.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+      }
       const query = {text: 'SELECT name,sha256 FROM schema_migrations ORDER BY name', query_timeout: 2000};
       const actual = (await pool.query(query)).rows as {name: string; sha256: string}[];
       if (actual.length !== expected.length || expected.some((entry, index) => entry.name !== actual[index]?.name || entry.sha256 !== actual[index]?.sha256)) throw new Error('migration mismatch');

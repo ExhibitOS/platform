@@ -16,3 +16,6 @@ export function assertExactCurrentWorkspaceRailCatalog(client:Pick<PoolClient,'q
 export const BENCH_AFTER_TERMINAL_MIGRATION:string;
 export const BENCH_AFTER_TERMINAL_SHA256:string;
 export function assertExactBenchAfterTerminalCatalog(client:Pick<PoolClient,'query'>):Promise<void>;
+export const QUIET_OAK_FLOOR_MIGRATION: string;
+export const QUIET_OAK_FLOOR_MIGRATION_SHA256: string;
+export function verifyQuietOakFloorMigration(directory: string): Promise<string>;

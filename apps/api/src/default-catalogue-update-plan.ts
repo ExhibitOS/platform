@@ -44,7 +44,7 @@ function versionParts(value: string) {
   return parts;
 }
 
-function compareVersions(left: string, right: string) {
+export function compareVersions(left: string, right: string) {
   const a = versionParts(left), b = versionParts(right);
   return a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
 }
