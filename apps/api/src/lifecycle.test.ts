@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { readiness } from './lifecycle.ts';
+import { buildApp } from './app.ts';
+import { fileURLToPath } from 'node:url';
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {...actual, statfs: vi.fn(actual.statfs)};
@@ -195,4 +197,97 @@ it('requires the selected exact 052 bench migration and matching ledger', async 
   expect((await readiness(pool, selected)).ready).toBe(false);
   await symlink(source, path);
   expect((await readiness(pool, selected)).ready).toBe(false);
+});
+
+it('reports the selected Quiet Oak ledger ready only with the exact 057 parent and 058 row', async () => {
+  const {config, pool, rows} = await fixture();
+  const catalogue = join(config.migrationDirectory, '..', 'default-catalogue');
+  const floor = join(config.migrationDirectory, '..', 'quiet-oak-floor');
+  await Promise.all([mkdir(catalogue), mkdir(floor)]);
+  const catalogueName = '057_default_catalogue.sql', floorName = '058_quiet_oak_floor.sql';
+  const catalogueSql = await readFile(new URL('../../../database/native-default-catalogue/' + catalogueName, import.meta.url));
+  const floorSql = await readFile(new URL('../../../database/native-quiet-oak-floor/' + floorName, import.meta.url));
+  const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+  await writeFile(join(catalogue, catalogueName), catalogueSql);
+  await writeFile(join(floor, floorName), floorSql);
+  const parent = {...config, defaultCatalogueMigrationDirectory: catalogue};
+  const selected = {...parent, quietOakFloorMigrationDirectory: floor};
+  rows.push({name: catalogueName, sha256: hash(catalogueSql)});
+
+  expect((await readiness(pool, parent)).ready).toBe(true);
+  expect((await readiness(pool, selected)).ready).toBe(false);
+  const floorRow = {name: floorName, sha256: hash(floorSql)};
+  rows.push(floorRow);
+  expect((await readiness(pool, parent)).ready).toBe(false);
+  expect((await readiness(pool, selected)).ready).toBe(true);
+
+  rows.splice(1, 1);
+  expect((await readiness(pool, {...config, quietOakFloorMigrationDirectory: floor})).ready).toBe(false);
+  rows.splice(1, 0, {name: catalogueName, sha256: hash(catalogueSql)});
+  rows[2] = {...floorRow, sha256: '0'.repeat(64)};
+  expect((await readiness(pool, selected)).ready).toBe(false);
+  await writeFile(join(floor, floorName), 'SELECT 58;');
+  rows[2] = {...floorRow, sha256: hash('SELECT 58;')};
+  expect((await readiness(pool, selected)).ready).toBe(false);
+  await writeFile(join(floor, floorName), floorSql);
+  rows[2] = floorRow;
+  await writeFile(join(floor, 'unexpected.txt'), '');
+  expect((await readiness(pool, selected)).ready).toBe(false);
+});
+
+
+it('answers the ordinary HTTP readiness probe for exact 48 and selected 49 row ledgers', async () => {
+  const {config, pool, rows} = await fixture();
+  const database = fileURLToPath(new URL('../../../database/', import.meta.url));
+  const parent = {...config,
+    migrationDirectory: join(database, 'migrations'),
+    supplementalMigrationDirectory: join(database, 'native-oex-normal'),
+    workspaceImportMigrationDirectory: join(database, 'native-oex-workspace-import'),
+    workspaceWallImportMigrationDirectory: join(database, 'native-oex-workspace-import-wall'),
+    workspaceFurnishingMigrationDirectory: join(database, 'native-workspace-furnishing'),
+    workspaceFurnishingWriterMigrationDirectory: join(database, 'native-workspace-furnishing-writer'),
+    workspaceFurnishingPublicationMigrationDirectory: join(database, 'native-workspace-furnishing-publication'),
+    workspaceMaterialPublicationMigrationDirectory: join(database, 'native-workspace-material-publication'),
+    workspaceMaterialMultimapMigrationDirectory: join(database, 'native-workspace-material-multimap'),
+    workspaceFramePreparationMigrationDirectory: join(database, 'native-workspace-frame-preparation'),
+    hayesOriginalMigrationDirectory: join(database, 'native-hayes-original'),
+    hayesDispositionMigrationDirectory: join(database, 'native-hayes-disposition'),
+    hayesReleaseMigrationDirectory: join(database, 'native-hayes-release'),
+    modelPreparationMigrationDirectory: join(database, 'native-model-preparation'),
+    workspaceFurnishingThumbnailMigrationDirectory: join(database, 'native-workspace-furnishing-thumbnail'),
+    currentImageThumbnailMigrationDirectory: join(database, 'native-current-image-thumbnail'),
+    defaultCatalogueMigrationDirectory: join(database, 'native-default-catalogue'),
+  };
+  const floor = join(database, 'native-quiet-oak-floor');
+  const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+  rows.length = 0;
+  for (const [key, directory] of Object.entries(parent)) {
+    if (!/migrationdirectory$/i.test(key)) continue;
+    for (const name of await readdir(directory)) {
+      if (/^\d+.*\.sql$/.test(name)) rows.push({name, sha256: hash(await readFile(join(directory, name)))});
+    }
+  }
+  rows.sort((a, b) => a.name.localeCompare(b.name));
+  expect(rows).toHaveLength(48);
+  expect(hash(JSON.stringify(rows))).toBe('c804f9d5a158ad701fe35d43d390bdc81edc5302abf6a390df93f9e43b23e135');
+  const auth = {mode: 'local' as const, origin: 'http://127.0.0.1:13200', bindHost: '127.0.0.1'};
+  const stock = buildApp({pool, auth, lifecycle: parent});
+  const successor = buildApp({pool, auth, lifecycle: {...parent, quietOakFloorMigrationDirectory: floor}});
+  const probe = (app: typeof stock) => app.inject({method: 'GET', url: '/api/v1/readiness'});
+  try {
+    expect((await probe(stock)).statusCode).toBe(200);
+    expect((await probe(successor)).statusCode).toBe(503);
+    const name = '058_quiet_oak_floor.sql';
+    rows.push({name, sha256: hash(await readFile(join(floor, name)))});
+    expect(hash(JSON.stringify(rows))).toBe('e703083f7efcf84c996acc8c6d79a21e3bae2a8bb8d84fe1a70ba028b488d46e');
+    const former = await probe(stock);
+    expect(former.statusCode).toBe(503);
+    expect(former.json().services).toContainEqual({name: 'database', status: 'unavailable'});
+    const corrected = await probe(successor);
+    expect(corrected.statusCode).toBe(200);
+    expect(corrected.headers['cache-control']).toBe('no-store');
+    expect(corrected.json()).toMatchObject({protocolVersion: '1', platformVersion: '0.1.0', ready: true});
+  } finally {
+    await Promise.all([stock.close(), successor.close()]);
+  }
 });
