@@ -5,7 +5,7 @@ import type {Verifier} from '@sigstore/verify';
 import {FLOOR_RESOURCE_PACKS} from '@exhibitos/spec/floor-resources';
 import {ApiError} from './api-error.ts';
 import {signedGitHubCatalogueAssets, type GitHubCatalogueIssuer, type GitHubReleaseBinding} from './default-catalogue-github-attestation.ts';
-import type {DefaultCatalogueFile, DefaultCatalogueItem} from './default-catalogue-update-plan.ts';
+import {planDefaultCatalogueUpdate, type DefaultCatalogueFile, type DefaultCatalogueItem} from './default-catalogue-update-plan.ts';
 import type {AdmittedCatalogue, DefaultCatalogueSource} from './default-catalogue-update.ts';
 
 export const QUIET_OAK_FLOOR_SCHEMA = 'org.exhibitos.quiet-oak-floor/v1';
@@ -16,6 +16,7 @@ const invalid = () => new ApiError(422, 'FLOOR_RELEASE_INVALID');
 const untrusted = () => new ApiError(403, 'FLOOR_RELEASE_UNTRUSTED');
 const digest = (body: Uint8Array | string) => createHash('sha256').update(body).digest('hex');
 const semver = /^(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})$/;
+export const QUIET_OAK_FLOOR_TAG = new RegExp('^floor-v' + semver.source.slice(1));
 
 function builtInFloor() {
   const pack = FLOOR_RESOURCE_PACKS.find(item => item.id === 'quiet-oak-herringbone' && item.version === 1);
@@ -42,6 +43,28 @@ function catalogueItem(floor: ReturnType<typeof builtInFloor>): DefaultCatalogue
     id: floor.id, version: floor.version, descriptorSha256: digest(JSON.stringify(floor)),
     files: Object.values(floor.files).map(({path, bytes, sha256}) => ({path, bytes, sha256})),
   };
+}
+
+export function quietOakFloorFiles() {
+  return catalogueItem(builtInFloor()).files;
+}
+
+export async function planQuietOakFloorRelease(
+  tag: string, managerVersion: string, source: DefaultCatalogueSource,
+  readPackaged: (file: DefaultCatalogueFile) => Promise<Uint8Array | undefined>,
+) {
+  const candidate = await source.latest();
+  if (!candidate || 'floor-v' + candidate.catalogue.bundleVersion !== tag ||
+      !resolveActiveQuietOakFloor(candidate)) throw untrusted();
+  const baseline = {bundleSchema: QUIET_OAK_FLOOR_SCHEMA, bundleVersion: '0.0.0',
+    minimumManagerVersion: managerVersion, requiredCapabilities: [], items: []};
+  const {added, changed, download, downloadBytes} = await planDefaultCatalogueUpdate(baseline, candidate.catalogue, {
+    managerVersion, supportedSchemas: new Set([QUIET_OAK_FLOOR_SCHEMA]), capabilities: new Set([QUIET_OAK_FLOOR_CAPABILITY]),
+  }, readPackaged);
+  await source.recheck(candidate);
+  return {profile: QUIET_OAK_FLOOR_CAPABILITY, tag, bundleVersion: candidate.catalogue.bundleVersion,
+    minimumManagerVersion: candidate.catalogue.minimumManagerVersion, manifestSha256: candidate.manifestSha256,
+    added, changed, download, downloadBytes};
 }
 
 function assetName(path: string) {
@@ -89,15 +112,19 @@ export function quietOakFloorReleaseSource(
     const binding = {...input.binding};
     const manifest = input.manifest;
     if (!Buffer.isBuffer(manifest) || manifest.length === 0 || manifest.length > 32_768) throw invalid();
-    const proof = signedGitHubCatalogueAssets(input.attestations, binding, verifier, pinnedIssuer);
+    if (binding.immutable !== true || !QUIET_OAK_FLOOR_TAG.test(binding.tag)) throw untrusted();
+    const proof = signedGitHubCatalogueAssets(input.attestations, binding, verifier, pinnedIssuer, 'floor');
     const manifestSha256 = digest(manifest);
     if (proof.get(QUIET_OAK_FLOOR_MANIFEST) !== manifestSha256) throw untrusted();
 
     let candidate: unknown;
     try { candidate = JSON.parse(manifest.toString('utf8')); }
     catch { throw invalid(); }
+    // The signed manifest is compact UTF-8 JSON with a final LF. An exact
+    // readback rejects duplicate keys, alternate encodings and extra text.
+    if (!manifest.equals(Buffer.from(JSON.stringify(candidate) + '\n'))) throw invalid();
     const floor = builtInFloor();
-    const bundleVersion = binding.tag.slice(1);
+    const bundleVersion = binding.tag.slice('floor-v'.length);
     const minimumManagerVersion = (candidate as {minimumManagerVersion?: unknown} | null)?.minimumManagerVersion;
     if (!semver.test(bundleVersion) || typeof minimumManagerVersion !== 'string' || !semver.test(minimumManagerVersion) ||
         !isDeepStrictEqual(candidate, {

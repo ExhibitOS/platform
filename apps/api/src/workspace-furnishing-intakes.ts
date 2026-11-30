@@ -53,6 +53,11 @@ export class WorkspaceFurnishingIntakes {
  matchesBinding(owner:unknown,store:unknown){return this.owner===owner&&this.blobs===store;}
  hasWriterLease(){return this.writer!==undefined;}
  hasDefaultCatalogueUpdates(){return this.defaultCatalogue!==undefined;}
+ hasQuietOakFloorPlan(){return this.defaultCatalogue?.floorPlan!==undefined;}
+ quietOakFloorPlan(tag:string){
+  if(!this.defaultCatalogue?.floorPlan)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
+  return this.defaultCatalogue.floorPlan(tag);
+ }
  defaultCatalogueUpdates(c:PoolClient){
   if(!this.defaultCatalogue)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
   return this.defaultCatalogue.updates(c,{

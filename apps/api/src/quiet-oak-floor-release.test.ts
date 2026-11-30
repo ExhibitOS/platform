@@ -5,9 +5,11 @@ import {FLOOR_RESOURCE_PACKS} from '@exhibitos/spec/floor-resources';
 import {floorPresetDefaults, floorTexturePack} from '@exhibitos/studio-contract';
 import {describe, expect, test, vi} from 'vitest';
 import {DefaultCatalogueUpdates, type AdmittedCatalogue} from './default-catalogue-update.ts';
+import {DEFAULT_CATALOGUE_GITHUB_ISSUER} from './default-catalogue-github-attestation.ts';
+import {githubQuietOakFloorSource} from './default-catalogue-github-source.ts';
 import {
   QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_MANIFEST, QUIET_OAK_FLOOR_SCHEMA,
-  quietOakFloorReleaseSource, resolveActiveQuietOakFloor,
+  planQuietOakFloorRelease, quietOakFloorReleaseSource, resolveActiveQuietOakFloor,
 } from './quiet-oak-floor-release.ts';
 
 // Test-only pack bytes and signing identity. Production reads the unmocked
@@ -24,6 +26,10 @@ const digest = (value: Uint8Array | string) => createHash('sha256').update(value
 vi.mock('@sigstore/verify', async importOriginal => ({
   ...await importOriginal<typeof import('@sigstore/verify')>(),
   toSignedEntity: (bundle: unknown) => bundle,
+}));
+vi.mock('./default-catalogue-github-attestation.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('./default-catalogue-github-attestation.ts')>(),
+  githubDefaultCatalogueVerifier: async () => ({verify: () => ({identity: {subjectAlternativeName: 'https://dotcom.releases.github.com'}})}),
 }));
 
 vi.mock('@exhibitos/spec/floor-resources', async () => {
@@ -47,7 +53,7 @@ vi.mock('@exhibitos/spec/floor-resources', async () => {
 });
 
 const issuer = {repository: 'fixture-only/floors', ownerId: '1', repositoryId: '2'};
-const binding = {immutable: true, releaseId: '3', tag: 'v1.1.0', refSha: 'a'.repeat(40)};
+const binding = {immutable: true, releaseId: '3', tag: 'floor-v1.1.0', refSha: 'a'.repeat(40)};
 const managerVersion = '1.0.0';
 const pack = FLOOR_RESOURCE_PACKS[0]!;
 const asset = <T extends {path: string}>(file: T): T => ({...file, path: 'assets/' + file.path});
@@ -60,14 +66,14 @@ const manifestDto = () => ({
 });
 const name = (path: string) => path.split('/').at(-1)!;
 
-function release(dto = manifestDto(), repository = issuer.repository) {
-  const manifest = Buffer.from(JSON.stringify(dto));
+function release(dto = manifestDto(), repository = issuer.repository, raw = JSON.stringify(dto) + '\n', signingIds = issuer) {
+  const manifest = Buffer.from(raw);
   const purl = `pkg:github/${repository}@${binding.tag}`;
   const statement = {
     _type: 'https://in-toto.io/Statement/v1',
     predicateType: 'https://in-toto.io/attestation/release/v0.2',
     predicate: {tag: binding.tag, repository, purl, databaseId: binding.releaseId,
-      ownerId: issuer.ownerId, repositoryId: issuer.repositoryId, packageId: issuer.repositoryId},
+      ownerId: signingIds.ownerId, repositoryId: signingIds.repositoryId, packageId: signingIds.repositoryId},
     subject: [{uri: purl, digest: {sha1: binding.refSha}},
       {name: QUIET_OAK_FLOOR_MANIFEST, digest: {sha256: digest(manifest)}},
       ...Object.values(dto.floor.files).map(file => ({name: name(file.path), digest: {sha256: file.sha256}}))],
@@ -139,6 +145,9 @@ describe('Quiet Oak independent authenticated release', () => {
     wrong.floor.files.normal = {...wrong.floor.files.normal, width: wrong.floor.files.normal.width + 1};
     h.offer(release(wrong));
     await expect(h.updates.check()).rejects.toMatchObject({code: 'FLOOR_RELEASE_INVALID'});
+    const dto = manifestDto();
+    h.offer(release(dto, issuer.repository, '{"bundleVersion":"1.1.0",' + JSON.stringify(dto).slice(1) + '\n'));
+    await expect(h.updates.check()).rejects.toMatchObject({code: 'FLOOR_RELEASE_INVALID'});
     h.offer(release(manifestDto(), 'fixture-only/wrong-issuer'));
     await expect(h.updates.check()).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_UNTRUSTED'});
     expect(h.active()).toBe(h.original);
@@ -154,5 +163,44 @@ describe('Quiet Oak independent authenticated release', () => {
       candidateManifestSha256: plan.update!.manifestSha256, planSha256: plan.update!.planSha256})).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_INTEGRITY'});
     expect(h.active()).toBe(h.original);
     expect(h.activate).not.toHaveBeenCalled();
+  });
+
+  test('the real GitHub transport plans a delta by exact floor tag and requires boolean immutability', async () => {
+    const dto = manifestDto();
+    const signed = release(dto, DEFAULT_CATALOGUE_GITHUB_ISSUER.repository, JSON.stringify(dto) + '\n', DEFAULT_CATALOGUE_GITHUB_ISSUER);
+    const assetRows = [
+      {name: QUIET_OAK_FLOOR_MANIFEST, size: signed.manifest.length, digest: 'sha256:' + digest(signed.manifest), state: 'uploaded'},
+      ...Object.values(dto.floor.files).map(file => ({name: name(file.path), size: file.bytes, digest: 'sha256:' + file.sha256, state: 'uploaded'})),
+    ];
+    let immutable: unknown = 'true';
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const root = '/repos/' + DEFAULT_CATALOGUE_GITHUB_ISSUER.repository;
+      if (url.pathname === root + '/releases/tags/' + binding.tag)
+        return Response.json({tag_name: binding.tag, immutable, draft: false, prerelease: false, id: Number(binding.releaseId)});
+      if (url.pathname === root + '/git/ref/tags/' + binding.tag) return Response.json({object: {sha: binding.refSha, type: 'commit'}});
+      if (url.pathname === root + '/attestations/sha1:' + binding.refSha) return Response.json({attestations: signed.attestations});
+      if (url.pathname === root + '/releases/' + binding.releaseId + '/assets') return Response.json(assetRows);
+      if (url.pathname === '/' + DEFAULT_CATALOGUE_GITHUB_ISSUER.repository + '/releases/download/' + binding.tag + '/' + QUIET_OAK_FLOOR_MANIFEST)
+        return new Response(new Uint8Array(signed.manifest));
+      throw Error('Unexpected GitHub request: ' + url);
+    });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const source = githubQuietOakFloorSource('/unused-test-cache', binding.tag);
+      await expect(source.latest()).rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_UNTRUSTED'});
+      expect(fetch).toHaveBeenCalledTimes(1);
+      immutable = true;
+      const h = harness();
+      const plan = await planQuietOakFloorRelease(binding.tag, managerVersion, source, async file => h.cache.get(file.sha256));
+      expect(plan).toMatchObject({tag: binding.tag, bundleVersion: '1.1.0', manifestSha256: digest(signed.manifest),
+        download: [{path: dto.floor.files.roughness.path}], downloadBytes: dto.floor.files.roughness.bytes});
+      expect(fetch.mock.calls.some(([url]) => String(url).includes('/releases/latest'))).toBe(false);
+      expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/roughness.png'))).toBe(false);
+      await expect(planQuietOakFloorRelease(binding.tag, '0.0.1', source, async () => undefined))
+        .rejects.toMatchObject({code: 'DEFAULT_CATALOGUE_INCOMPATIBLE'});
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

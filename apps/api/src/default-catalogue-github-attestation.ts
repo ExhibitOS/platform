@@ -12,6 +12,7 @@ import {ApiError} from './api-error.ts';
 export const DEFAULT_CATALOGUE_REPOSITORY = 'ExhibitOS/default-furnishings';
 const repositoryId = '1448069407';
 const ownerId = '336286594';
+export const DEFAULT_CATALOGUE_GITHUB_ISSUER = Object.freeze({repository: DEFAULT_CATALOGUE_REPOSITORY, repositoryId, ownerId});
 const rootSha256 = '98cba97be9075bc98b2322de3de85fbd1b70ec7392991dfd2f53d215bede1a8d';
 const predicateType = 'https://in-toto.io/attestation/release/v0.2';
 const releaseSigner = 'https://dotcom.releases.github.com';
@@ -61,15 +62,15 @@ export async function githubDefaultCatalogueVerifier(cachePath: string) {
 }
 
 export function signedDefaultCatalogueAssets(attestations: unknown, binding: GitHubReleaseBinding, verifier: Verifier) {
-  return signedGitHubCatalogueAssets(attestations, binding, verifier, {
-    repository: DEFAULT_CATALOGUE_REPOSITORY, repositoryId, ownerId,
-  });
+  return signedGitHubCatalogueAssets(attestations, binding, verifier, DEFAULT_CATALOGUE_GITHUB_ISSUER);
 }
 
 export function signedGitHubCatalogueAssets(
   attestations: unknown, binding: GitHubReleaseBinding, verifier: Pick<Verifier, 'verify'>, issuer: GitHubCatalogueIssuer,
+  channel: 'furnishings' | 'floor' = 'furnishings',
 ) {
-  if (!binding.immutable || !/^v[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}$/.test(binding.tag) ||
+  const tagPattern = channel === 'floor' ? /^floor-v[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}$/ : /^v[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}$/;
+  if (binding.immutable !== true || !tagPattern.test(binding.tag) ||
       !/^[0-9]{1,20}$/.test(binding.releaseId) || !/^[a-f0-9]{40}$/.test(binding.refSha) ||
       !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(issuer.repository) ||
       !/^[1-9][0-9]{0,19}$/.test(issuer.repositoryId) || !/^[1-9][0-9]{0,19}$/.test(issuer.ownerId) ||

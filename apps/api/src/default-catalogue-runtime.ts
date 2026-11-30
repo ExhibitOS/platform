@@ -13,6 +13,7 @@ import {installedFurnishingCatalogueFile,installedFurnishingDescriptorFor,instal
 import {passiveStockRail} from './default-catalogue-passive-rail.ts';
 import {matchesDefaultCatalogueFile} from './default-catalogue-update-plan.ts';
 import {validateWorkspaceFurnishingGlb} from './workspace-furnishing-glb.ts';
+import {planQuietOakFloorRelease, QUIET_OAK_FLOOR_TAG} from './quiet-oak-floor-release.ts';
 
 const frameCapability = 'workspace-artwork-frame-models-v1';
 const reusableFitCapability = 'source-bound-fit-v1';
@@ -39,6 +40,7 @@ export function createDefaultCatalogueRuntime(
   managerVersion: string,
   readPackaged: (file: DefaultCatalogueFile) => Promise<Uint8Array | undefined>,
   sourceFactory: (admit: SourceAdmission) => DefaultCatalogueSource,
+  floor?: {source(tag: string): DefaultCatalogueSource; readPackaged(file: DefaultCatalogueFile): Promise<Uint8Array | undefined>},
 ) {
   const builtIn = admitDefaultCatalogueRelease(baseline.metadata, baseline.manifest, baseline.tag, baseline.commit,
     // Already validated and sealed by the runtime package producer.
@@ -53,6 +55,10 @@ export function createDefaultCatalogueRuntime(
   return {
     matchesBinding: (owner: DefaultCatalogueWorkspace, store: unknown) =>
       owner.workspaceId === workspace.workspaceId && owner.tenantId === workspace.tenantId && store === blobs,
+    floorPlan: floor ? (tag: string) => {
+      if (!QUIET_OAK_FLOOR_TAG.test(tag)) throw new ApiError(400, 'INVALID_INPUT');
+      return planQuietOakFloorRelease(tag, managerVersion, floor.source(tag), floor.readPackaged);
+    } : undefined,
     updates(client: PoolClient, hosts: HostSupport) {
       const capabilities = new Set([
         frameCapability,defaultSeatCapability,

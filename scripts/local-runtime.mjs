@@ -615,12 +615,24 @@ async function startLocalRuntimeInner(environment, privateWorkspace, privateOwne
     if(defaultCatalogueInput){
       if(isRuntimeEntry)restrictNativeCatalogueCreationMode();
       const {createDefaultCatalogueRuntime}=await import('../apps/api/dist/default-catalogue-runtime.js');
-      const {githubDefaultCatalogueSource}=await import('../apps/api/dist/default-catalogue-github-source.js');
+      const {githubDefaultCatalogueSource,githubQuietOakFloorSource}=await import('../apps/api/dist/default-catalogue-github-source.js');
+      const {FLOOR_RESOURCE_PACKS,floorResourceNotice}=await import('@exhibitos/spec/floor-resources');
       const {marker,manifest,metadata,scopeFile}=defaultCatalogueInput;
       const cache=join(configRoot,'default-catalogue-trust');
       defaultCatalogue=createDefaultCatalogueRuntime(nativeOexWorkspace,blobs,
         {manifest,metadata,tag:'v'+marker.baseline.bundleVersion,commit:marker.baseline.sourceCommit},marker.managerVersion,
-        file=>scopeFile({...file,path:'platform/'+file.path}),admit=>githubDefaultCatalogueSource(cache,admit));
+        file=>scopeFile({...file,path:'platform/'+file.path}),admit=>githubDefaultCatalogueSource(cache,admit),{
+          source:tag=>githubQuietOakFloorSource(cache,tag),
+          async readPackaged(file){
+            const relative=file.path.slice('assets/'.length);
+            const pack=FLOOR_RESOURCE_PACKS.find(row=>row.id==='quiet-oak-herringbone'&&row.version===1);
+            if(relative===pack?.notice.path)return Buffer.from(floorResourceNotice(pack));
+            for(const dist of ['dist','dist-static']){
+              const path='platform/apps/web/'+dist+'/'+relative;
+              if(pinnedPayload.hasExact(path,file.sha256,file.bytes))return scopeFile({...file,path});
+            }
+          },
+        });
     }
     const workspaceFurnishing=furnishingMode&&!furnishingSelected&&!currentRailSelected?new WorkspaceFurnishingIntakes(blobs,nativeOexWorkspace,writerLease,defaultCatalogue):undefined;
     const selectedWorkspaceMaterial=(normalOexV5||furnishingSelected)&&workspaceCapability&&nativeOexWorkspace?.workspaceMaterials?new WorkspaceMaterialIntakes(blobs,nativeOexWorkspace,validateWorkspaceMaterial):undefined;
