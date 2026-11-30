@@ -24,6 +24,11 @@ export type GitHubReleaseBinding = {
   refSha: string;
   immutable: boolean;
 };
+export type GitHubCatalogueIssuer = Readonly<{
+  repository: string;
+  repositoryId: string;
+  ownerId: string;
+}>;
 
 const untrusted = () => new ApiError(403, 'DEFAULT_CATALOGUE_UNTRUSTED');
 function object(value: unknown): JSONObject {
@@ -56,10 +61,20 @@ export async function githubDefaultCatalogueVerifier(cachePath: string) {
 }
 
 export function signedDefaultCatalogueAssets(attestations: unknown, binding: GitHubReleaseBinding, verifier: Verifier) {
+  return signedGitHubCatalogueAssets(attestations, binding, verifier, {
+    repository: DEFAULT_CATALOGUE_REPOSITORY, repositoryId, ownerId,
+  });
+}
+
+export function signedGitHubCatalogueAssets(
+  attestations: unknown, binding: GitHubReleaseBinding, verifier: Pick<Verifier, 'verify'>, issuer: GitHubCatalogueIssuer,
+) {
   if (!binding.immutable || !/^v[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}$/.test(binding.tag) ||
       !/^[0-9]{1,20}$/.test(binding.releaseId) || !/^[a-f0-9]{40}$/.test(binding.refSha) ||
+      !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(issuer.repository) ||
+      !/^[1-9][0-9]{0,19}$/.test(issuer.repositoryId) || !/^[1-9][0-9]{0,19}$/.test(issuer.ownerId) ||
       !Array.isArray(attestations) || attestations.length > 100) throw untrusted();
-  const purl = `pkg:github/${DEFAULT_CATALOGUE_REPOSITORY}@${binding.tag}`;
+  const purl = `pkg:github/${issuer.repository}@${binding.tag}`;
   let verified: Map<string, string> | undefined;
   for (const raw of attestations) {
     const entry = object(raw);
@@ -76,9 +91,9 @@ export function signedDefaultCatalogueAssets(attestations: unknown, binding: Git
     if (statement.predicateType !== predicateType) continue;
     const predicate = object(statement.predicate);
     if (predicate.tag !== binding.tag) continue;
-    if (verified || predicate.repository !== DEFAULT_CATALOGUE_REPOSITORY ||
-        predicate.databaseId !== binding.releaseId || predicate.ownerId !== ownerId ||
-        predicate.repositoryId !== repositoryId || predicate.packageId !== repositoryId ||
+    if (verified || predicate.repository !== issuer.repository ||
+        predicate.databaseId !== binding.releaseId || predicate.ownerId !== issuer.ownerId ||
+        predicate.repositoryId !== issuer.repositoryId || predicate.packageId !== issuer.repositoryId ||
         predicate.purl !== purl || statement._type !== 'https://in-toto.io/Statement/v1' ||
         !Array.isArray(statement.subject) || statement.subject.length > 2000 ||
         !bundle.verificationMaterial?.timestampVerificationData?.rfc3161Timestamps.length) throw untrusted();
