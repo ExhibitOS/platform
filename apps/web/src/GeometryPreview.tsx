@@ -881,7 +881,9 @@ export function GeometryPreview({
           }
         }
       }
-      const instanceFixedSpotFixtures=!!publicSource&&!session&&!editingEnabled&&!privateCatalogue&&!snapshotEnabled;
+      const localPublication=publicSource?.detailPublication?.local;
+      const instanceFixedSpotFixtures=localPublication?.kind==='static'&&!!localPublication.verifiedIndexSha256&&
+        !localPublication.detailAccess&&!session&&!editingEnabled&&!privateCatalogue&&!snapshotEnabled;
       const lightDetails=installLightDetails(three,document,rooms,scriptLights,editingEnabled,instanceFixedSpotFixtures);owned.push(lightDetails);
       const fixtureGate=installLightFixtureGate(document,scriptLights,lightDetails.fixtures,
         new Set(otherFurnishings.filter(item=>item.binding.hostKind==='light').map(item=>item.binding.hostId.toLowerCase())),!!otherReserve);
