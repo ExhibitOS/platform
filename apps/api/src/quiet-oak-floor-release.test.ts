@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createHash} from 'node:crypto';
+import {request as httpRequest} from 'node:http';
 import {mkdtemp, readFile, realpath, rm, unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -377,8 +378,10 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
       source(tag) {expect(tag).toBe(binding.tag); return h.source;},
       async readPackaged(file) {return h.cache.get(file.sha256);},
     });
+  let onDatabaseFence: (client: PoolClient) => Promise<void> = async () => {};
   const owner = {...workspace, principalId, workspaceFurnishingStool: true, workspaceFurnishingRoomVisual: true,
-    workspaceFurnishingArtworkFrame: true, workspaceFurnishingArtworkFrameModels: true, assertDatabase: async () => {} } as const;
+    workspaceFurnishingArtworkFrame: true, workspaceFurnishingArtworkFrameModels: true,
+    assertDatabase: (client: PoolClient) => onDatabaseFence(client)} as const;
   const writer = {writerFd: -1, identity: {...workspace, principalId, runtimeGeneration: 'fixture', rootDevice: '1',
     rootInode: '2', lockDevice: '1', lockInode: '3'}, assertLive: async () => {}};
   const service = new WorkspaceFurnishingIntakes(blobs, owner, writer, runtime);
@@ -387,6 +390,12 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
   const origin = 'http://127.0.0.1:13200';
   const app = buildApp({pool, blobs, auth: {mode: 'local', origin, bindHost: '127.0.0.1'}, nativeExportWorkspace: owner,
     workspaceFurnishing: service, runtimeAvailable: () => live});
+  let onResponseClosed: (() => void) | undefined;
+  app.addHook('onRequest', async (req, reply) => {
+    if (onResponseClosed && req.method === 'POST' && req.url.endsWith('/floor/install')) {
+      reply.raw.once('close', onResponseClosed);
+    }
+  });
   const headers = {host: '127.0.0.1:13200', origin, cookie: 'exhibitos_local_session=' + request.token};
   const floor = '/api/v1/tenants/' + request.tenantId + '/workspace/default-catalogue/floor';
   const post = (path: string, payload: object, csrf = request.csrf) => app.inject({
@@ -448,6 +457,51 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
     const wrongRestore = await post('/restore', {activeManifestSha256: expected.candidateManifestSha256, previousManifestSha256: '9'.repeat(64)});
     expect(wrongRestore.statusCode).toBe(409);
     expect(wrongRestore.json().code).toBe('FLOOR_RELEASE_STALE');
+    const previous = {activeManifestSha256: installed.activeManifestSha256,
+      previousManifestSha256: installed.previousManifestSha256};
+    expect((await post('/restore', previous)).json()).toEqual(restore.json());
+    const next = (await post('/check', {tag: binding.tag})).json().update;
+    function deferredSignal() {
+      let resolve!: () => void;
+      const promise = new Promise<void>(done => {resolve = done;});
+      return {promise, resolve};
+    }
+    const {promise: pointerWritten, resolve: signalPointer} = deferredSignal();
+    const {promise: socketClosed, resolve: signalClose} = deferredSignal();
+    const {promise: resumeOwner, resolve: resume} = deferredSignal();
+    onResponseClosed = signalClose;
+    onDatabaseFence = async client => {
+      const row = (await client.query('SELECT active_sha256 FROM workspace_quiet_oak_floor_active WHERE workspace_id=$1',
+        [workspace.workspaceId])).rows[0];
+      if (row?.active_sha256 === previous.activeManifestSha256) {
+        signalPointer();
+        await resumeOwner;
+      }
+    };
+    const address = await app.listen({host: '127.0.0.1', port: 0});
+    const bytes = JSON.stringify({...expected, planSha256: next.planSha256});
+    const disconnected = httpRequest(new URL(floor + '/install', address), {method: 'POST',
+      headers: {...headers, 'x-csrf-token': request.csrf, 'content-type': 'application/json',
+        'content-length': Buffer.byteLength(bytes)}});
+    disconnected.on('error', () => {});
+    disconnected.end(bytes);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        (async () => {
+          await pointerWritten;
+          disconnected.destroy();
+          await socketClosed;
+        })(),
+        new Promise<never>((_, reject) => {timeout = setTimeout(() => reject(Error('fixture socket close timed out')), 2_000);}),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+      disconnected.destroy();
+      resume();
+    }
+    expect((await active()).json()).toEqual(restore.json());
+    onDatabaseFence = async () => {};
     live = false;
     expect((await active()).statusCode).toBe(503);
     expect((await session()).json().quietOakFloorUpdateProfile).toBeUndefined();

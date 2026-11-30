@@ -182,6 +182,7 @@ export function registerAuth(app:FastifyInstance,pool:Pool,input:AuthConfig,stor
      const controller=new AbortController();
      const onClose=()=>{if(!reply.raw.writableFinished)controller.abort(new ApiError(409,'FLOOR_RELEASE_CANCELLED'));};
      reply.raw.once('close',onClose);
+     if(reply.raw.destroyed)onClose();
      try{
       return await workspaceFurnishing.quietOakFloorOwnerOperation(auth,
        {token:token(req),tenantId,csrf,signal:controller.signal},command(req),assertRuntime);
