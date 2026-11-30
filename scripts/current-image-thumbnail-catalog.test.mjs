@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from 'node:test';import assert from 'node:assert/strict';
-import {readFile,readdir,mkdtemp,rm} from 'node:fs/promises';import {constants,openSync,closeSync,fstatSync,realpathSync} from 'node:fs';
+import {readFile,readdir,mkdtemp,rm,writeFile} from 'node:fs/promises';import {constants,openSync,closeSync,fstatSync,realpathSync} from 'node:fs';
 import {join} from 'node:path';import {tmpdir} from 'node:os';import {fileURLToPath} from 'node:url';import {createHash} from 'node:crypto';
 import {recognizeNormalOexCatalog,assertExactCombinedThumbnailCatalog,assertExactCurrentImageThumbnailCatalog,CURRENT_IMAGE_THUMBNAIL_MIGRATION as migration,CURRENT_IMAGE_THUMBNAIL_SHA256 as digest} from './native-oex-normal-catalog.mjs';
 import {assertFurnishingBeforeCommit,upgradeCombinedThumbnailCatalog,upgradeCurrentImageThumbnailCatalog,prepareWorkspaceFurnishingCatalog} from './native-workspace-furnishing-bootstrap.mjs';
 import {acceptFurnishingWriterLease,acceptFurnishingOrdinaryAdmission} from './native-workspace-furnishing-admission.mjs';
 import {encodeFurnishingLeaseFrame} from './native-workspace-furnishing-lease.mjs';import {encodeFurnishingOrdinaryAssertion} from './native-workspace-furnishing-ordinary-assertion.mjs';
+import {QUIET_OAK_FLOOR_MARKER,QUIET_OAK_FLOOR_DIRECTORY,QUIET_OAK_FLOOR_MIGRATION,QUIET_OAK_FLOOR_MIGRATION_SHA256,
+ quietOakFloorCapability,readQuietOakFloorCapability} from './native-oex-normal-catalog.mjs';
+import {nativePackageExcludedFiles,packageNativeRuntime} from './package-native-runtime.mjs';
 const db=fileURLToPath(new URL('../database/',import.meta.url)),base=join(db,'migrations'),normal=join(db,'native-oex-normal');
 const options={workspaceImportDirectory:join(db,'native-oex-workspace-import'),workspaceWallImportDirectory:join(db,'native-oex-workspace-import-wall'),workspaceFurnishingDirectory:join(db,'native-workspace-furnishing'),workspaceFurnishingWriterDirectory:join(db,'native-workspace-furnishing-writer'),workspaceFurnishingPublicationDirectory:join(db,'native-workspace-furnishing-publication'),workspaceMaterialPublicationDirectory:join(db,'native-workspace-material-publication'),workspaceMaterialMultimapDirectory:join(db,'native-workspace-material-multimap'),workspaceFramePreparationDirectory:join(db,'native-workspace-frame-preparation'),hayesOriginalDirectory:join(db,'native-hayes-original'),hayesDispositionDirectory:join(db,'native-hayes-disposition'),hayesReleaseDirectory:join(db,'native-hayes-release'),modelPreparationDirectory:join(db,'native-model-preparation'),currentImageThumbnailDirectory:join(db,'native-current-image-thumbnail')};
 async function ledger(selected=options){const rows=[];for(const directory of[base,normal,...Object.values(selected)])for(const name of(await readdir(directory)).filter(n=>/^\d+.*\.sql$/.test(n)).sort())rows.push({name,sha256:createHash('sha256').update(await readFile(join(directory,name))).digest('hex')});return rows.sort((a,b)=>a.name<b.name?-1:1);}
@@ -99,4 +102,86 @@ test('ordinary combined reopen requires exact47 and never applies050 or051',asyn
   if(combined)assert.deepEqual(await run(),{requireExisting:true});else await assert.rejects(run(),/NATIVE_OEX_CATALOG/);
   assert(!calls.some(sql=>/^(CREATE|INSERT|UPDATE|DELETE)/.test(sql)));
  }}finally{await f.cleanup();}
+});
+
+const floorCatalogueOptions = {...combinedOptions, defaultCatalogueDirectory: join(db,'native-default-catalogue'),
+ quietOakFloorDirectory: join(db, 'native-quiet-oak-floor')};
+const floorBootstrapOptions = {...bootstrapOptions, workspaceFurnishingThumbnailDirectory: combinedOptions.workspaceFurnishingThumbnailDirectory,
+ defaultCatalogueDirectory: floorCatalogueOptions.defaultCatalogueDirectory, quietOakFloorDirectory: floorCatalogueOptions.quietOakFloorDirectory};
+
+test('058 marker admits only a canonical Manager version and the exact isolated migration', async () => {
+ const root = await mkdtemp(join(tmpdir(), 'native-floor-capability-'));
+ try {
+  const path = join(root, QUIET_OAK_FLOOR_MARKER);
+  assert.equal(await readQuietOakFloorCapability(path), undefined);
+  const bytes = quietOakFloorCapability('1.2.3');
+  assert.throws(() => quietOakFloorCapability('1.2.3-dev'), /NATIVE_OEX_CATALOG/);
+  await writeFile(path, bytes);
+  const marker = await readQuietOakFloorCapability(path);
+  assert.equal(marker.managerVersion, '1.2.3');
+  assert.equal(marker.sha256, createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(marker.migration.sha256, QUIET_OAK_FLOOR_MIGRATION_SHA256);
+  assert(nativePackageExcludedFiles(false, true).has(QUIET_OAK_FLOOR_DIRECTORY+'/'+QUIET_OAK_FLOOR_MIGRATION));
+  await assert.rejects(packageNativeRuntime('/unused', {quietOakFloorManagerVersion:'1.2.3'}), /NATIVE_PACKAGE_INPUT_INVALID/);
+  await writeFile(path, bytes.replace('"rows":49', '"rows":48'));
+  await assert.rejects(readQuietOakFloorCapability(path), /NATIVE_OEX_CATALOG/);
+ } finally {await rm(root,{recursive:true,force:true});}
+});
+
+test('058 clean reopen requires the exact 49-row successor and leaves the 057 predecessor unchanged', async () => {
+ const exact = await ledger(floorCatalogueOptions);
+ assert.equal(exact.length, 49);
+ assert.equal(exact.at(-1).name, QUIET_OAK_FLOOR_MIGRATION);
+ const parent = exact.slice(0, -1);
+ const {quietOakFloorDirectory: removedDirectory, ...parentOptions} = floorCatalogueOptions;
+ assert(removedDirectory);
+ const dbReader = rows => ({query: async () => ({rows})});
+ assert.equal(await recognizeNormalOexCatalog(dbReader(parent),base,normal,parentOptions), normal);
+ await assert.rejects(recognizeNormalOexCatalog(dbReader(exact),base,normal,parentOptions), /NATIVE_OEX_CATALOG/);
+ await assert.rejects(recognizeNormalOexCatalog(dbReader(parent),base,normal,floorCatalogueOptions), /NATIVE_OEX_CATALOG/);
+ const altered = structuredClone(exact);
+ altered[47].sha256 = '0'.repeat(64);
+ await assert.rejects(recognizeNormalOexCatalog(dbReader(altered),base,normal,floorCatalogueOptions), /NATIVE_OEX_CATALOG/);
+
+ const mode = 'workspace-furnishing-036-reopen-v1';
+ const f = await admission(mode);
+ try {
+  for (const rows of [parent, exact]) {
+   const calls = [];
+   const client = {query: async sql => {
+    calls.push(sql);
+    if(sql.startsWith('SELECT EXISTS'))return {rows:[{occupied:true}]};
+    if(sql.startsWith('SELECT to_regclass'))return {rows:[{name:'schema_migrations'}]};
+    return {rows};
+   }};
+   const prepare = () => prepareWorkspaceFurnishingCatalog(client,{...floorBootstrapOptions,mode,...f});
+   if(rows===exact){
+    assert.deepEqual(await prepare(), {requireExisting:true});
+    await assertFurnishingBeforeCommit(client,{...f,mode,isStopped:()=>false,modelPreparation:true,
+     workspaceFurnishingThumbnail:true,currentImageThumbnail:true,defaultCatalogue:true,quietOakFloor:true});
+   }else await assert.rejects(prepare(), /NATIVE_OEX_CATALOG/);
+   assert(calls.every(sql => sql.startsWith('SELECT')));
+  }
+ } finally {await f.cleanup();}
+});
+
+test('058 first admission appends only its migration to the authenticated fresh ordinary catalog', async () => {
+ const mode = 'workspace-furnishing-036-initialize-v1', f = await admission(mode);
+ try {
+  const expected = await ledger(floorCatalogueOptions), rows = [], ddl = [];
+  const client = {query: async (sql, args) => {
+   if(sql.startsWith('SELECT EXISTS'))return {rows:[{occupied:false}]};
+   if(sql.startsWith('SELECT name,sha256 FROM '))return {rows};
+   if(sql.startsWith('INSERT INTO schema_migrations')){
+    rows.push({name:args[0],sha256:args[1]});
+    rows.sort((a,b)=>a.name<b.name?-1:1);
+   }
+   if(sql.includes('CREATE TABLE workspace_quiet_oak_floor_releases'))ddl.push(sql);
+   return {rows:[]};
+  }};
+  await prepareWorkspaceFurnishingCatalog(client,{...floorBootstrapOptions,mode,...f});
+  assert.deepEqual(rows,expected);
+  assert.equal(ddl.length,1);
+  assert.equal(createHash('sha256').update(ddl[0]).digest('hex'),QUIET_OAK_FLOOR_MIGRATION_SHA256);
+ } finally {await f.cleanup();}
 });

@@ -141,6 +141,46 @@ export async function assertExactDefaultCatalogue(client){
  checkDefaultCatalogueLedger(rows);
 }
 
+export const QUIET_OAK_FLOOR_MARKER = 'native-quiet-oak-floor-update-v1.json';
+export const QUIET_OAK_FLOOR_DIRECTORY = 'database/native-quiet-oak-floor';
+export const QUIET_OAK_FLOOR_MIGRATION = '058_quiet_oak_floor.sql';
+export const QUIET_OAK_FLOOR_MIGRATION_BYTES = 1034;
+export const QUIET_OAK_FLOOR_MIGRATION_SHA256 = '67fe3357a774869b82620aa36c5a16f639ca3995c1684f9fdb0967da5878da0b';
+const quietOakFloorVersion = /^(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})$/;
+export function quietOakFloorCapability(managerVersion){
+ if(typeof managerVersion!=='string'||!quietOakFloorVersion.test(managerVersion))throw Error('NATIVE_OEX_CATALOG');
+ return JSON.stringify({profile:'quiet-oak-floor-release-v1',mode:'ordinary-owner',managerVersion,
+  parent:{path:'platform/scripts/'+DEFAULT_CATALOGUE_MARKER,sha256:DEFAULT_CATALOGUE_MARKER_SHA256,rows:48,
+   ledgerSha256:'c804f9d5a158ad701fe35d43d390bdc81edc5302abf6a390df93f9e43b23e135'},
+  rows:49,migration:{path:'platform/'+QUIET_OAK_FLOOR_DIRECTORY+'/'+QUIET_OAK_FLOOR_MIGRATION,
+   bytes:QUIET_OAK_FLOOR_MIGRATION_BYTES,sha256:QUIET_OAK_FLOOR_MIGRATION_SHA256}})+'\n';
+}
+export async function readQuietOakFloorCapability(path){
+ try{
+  const bytes=await regular(path);
+  const {managerVersion,migration}=JSON.parse(bytes.toString('utf8'));
+  if(!bytes.equals(Buffer.from(quietOakFloorCapability(managerVersion))))throw Error('NATIVE_OEX_CATALOG');
+  return {managerVersion,migration,bytes:bytes.length,sha256:sha(bytes)};
+ }catch(error){if(error?.code==='ENOENT')return undefined;throw error;}
+}
+export async function verifyQuietOakFloorMigration(path){
+ const before=await directory(path),names=await readdir(path);
+ if(names.length!==1||names[0]!==QUIET_OAK_FLOOR_MIGRATION)throw Error('NATIVE_OEX_CATALOG');
+ const bytes=await regular(join(path,names[0]));
+ if(bytes.length!==QUIET_OAK_FLOOR_MIGRATION_BYTES||sha(bytes)!==QUIET_OAK_FLOOR_MIGRATION_SHA256||
+    !same(before,await directory(path)))throw Error('NATIVE_OEX_CATALOG');
+ return bytes.toString('utf8');
+}
+export function checkQuietOakFloorLedger(rows){
+ if(!Array.isArray(rows)||rows.length!==49||rows[48]?.name!==QUIET_OAK_FLOOR_MIGRATION||
+    rows[48]?.sha256!==QUIET_OAK_FLOOR_MIGRATION_SHA256)throw Error('NATIVE_OEX_CATALOG');
+ checkDefaultCatalogueLedger(rows.slice(0,48));
+}
+export async function assertExactQuietOakFloorCatalogue(client){
+ const {rows}=await client.query('SELECT name,sha256 FROM public.schema_migrations ORDER BY name');
+ checkQuietOakFloorLedger(rows);
+}
+
 export const HAYES_PREOPEN_TERMINAL_SELECTION='hayes-preopen-retained-reopen-v1';
 export const HAYES_PREOPEN_TERMINAL_DIRECTORY='database/native-hayes-preopen-terminal';
 export const HAYES_PREOPEN_TERMINAL_MIGRATION='054_hayes_preopen_terminal.sql';
@@ -388,11 +428,16 @@ export function assertWorkspaceImportOwnerMode(mode,wallApplied){
 
 /** Return the supplemental directory only for an exact full catalog. Missing,
  * unknown, drifted, or duplicate rows never cause a supplemental migration. */
-export async function recognizeNormalOexCatalog(pool,migrationDirectory,supplementalDirectory,{workspaceImportDirectory,workspaceWallImportDirectory,workspaceFurnishingDirectory,workspaceFurnishingWriterDirectory,workspaceFurnishingPublicationDirectory,workspaceMaterialPublicationDirectory,workspaceMaterialMultimapDirectory,workspaceFramePreparationDirectory,hayesOriginalDirectory,hayesDispositionDirectory,hayesReleaseDirectory,modelPreparationDirectory,largeModelDirectory,freshImageDirectory,infoStandPreparationDirectory,workspaceFurnishingThumbnailDirectory,currentImageThumbnailDirectory,gpuModelPreparationDirectory,benchBaseColorDirectory,currentWorkspaceRailDirectory,hayesPreopenTerminalDirectory,benchAfterTerminalDirectory,defaultCatalogueDirectory}={}){
+export async function recognizeNormalOexCatalog(pool,migrationDirectory,supplementalDirectory,{workspaceImportDirectory,workspaceWallImportDirectory,workspaceFurnishingDirectory,workspaceFurnishingWriterDirectory,workspaceFurnishingPublicationDirectory,workspaceMaterialPublicationDirectory,workspaceMaterialMultimapDirectory,workspaceFramePreparationDirectory,hayesOriginalDirectory,hayesDispositionDirectory,hayesReleaseDirectory,modelPreparationDirectory,largeModelDirectory,freshImageDirectory,infoStandPreparationDirectory,workspaceFurnishingThumbnailDirectory,currentImageThumbnailDirectory,gpuModelPreparationDirectory,benchBaseColorDirectory,currentWorkspaceRailDirectory,hayesPreopenTerminalDirectory,benchAfterTerminalDirectory,defaultCatalogueDirectory,quietOakFloorDirectory}={}){
  if(gpuModelPreparationDirectory&&(!modelPreparationDirectory||infoStandPreparationDirectory||largeModelDirectory||freshImageDirectory||workspaceFurnishingThumbnailDirectory))throw Error('NATIVE_OEX_CATALOG');
  if(workspaceFurnishingThumbnailDirectory&&(!modelPreparationDirectory||infoStandPreparationDirectory||largeModelDirectory||freshImageDirectory||gpuModelPreparationDirectory))throw Error('NATIVE_OEX_CATALOG');
  if(currentImageThumbnailDirectory&&(!modelPreparationDirectory||gpuModelPreparationDirectory||infoStandPreparationDirectory||largeModelDirectory||freshImageDirectory))throw Error('NATIVE_OEX_CATALOG');
  const ledger=(await pool.query('SELECT name,sha256 FROM public.schema_migrations ORDER BY name')).rows;
+ if(quietOakFloorDirectory){
+  if(!defaultCatalogueDirectory)throw Error('NATIVE_OEX_CATALOG');
+  checkQuietOakFloorLedger(ledger);
+  await verifyQuietOakFloorMigration(quietOakFloorDirectory);
+ }
  if(benchBaseColorDirectory){
   if(!workspaceFurnishingThumbnailDirectory||!currentImageThumbnailDirectory)throw Error('NATIVE_OEX_CATALOG');
   await assertBenchBaseColorLedger(ledger);
@@ -414,7 +459,7 @@ export async function recognizeNormalOexCatalog(pool,migrationDirectory,suppleme
  if(defaultCatalogueDirectory){
   if(benchBaseColorDirectory||currentWorkspaceRailDirectory||hayesPreopenTerminalDirectory||benchAfterTerminalDirectory||
      !currentImageThumbnailDirectory||!workspaceFurnishingThumbnailDirectory)throw Error('NATIVE_OEX_CATALOG');
-  checkDefaultCatalogueLedger(ledger);
+  if(!quietOakFloorDirectory)checkDefaultCatalogueLedger(ledger);
   await verifyDefaultCatalogueMigration(defaultCatalogueDirectory);
  }
  const rows=benchBaseColorDirectory||currentWorkspaceRailDirectory||hayesPreopenTerminalDirectory||defaultCatalogueDirectory?ledger.slice(0,47):ledger;
@@ -509,7 +554,7 @@ export async function assertExactWorkspaceMaterialMultimapCatalog(client){
 
 /** Before ordinary native startup writes anything, reject unknown catalog rows.
  * Caller holds migration 82001 in the surrounding transaction. */
-export async function preflightNormalOexCatalog(client,migrationDirectory,supplementalDirectory,{allowWorkspaceMaterial=false,workspaceImportDirectory,workspaceWallImportDirectory,workspaceFurnishingDirectory,workspaceFurnishingWriterDirectory,workspaceFurnishingPublicationDirectory,workspaceMaterialPublicationDirectory,workspaceMaterialMultimapDirectory,workspaceFramePreparationDirectory,hayesOriginalDirectory,hayesDispositionDirectory,hayesReleaseDirectory,modelPreparationDirectory,largeModelDirectory,freshImageDirectory,infoStandPreparationDirectory,workspaceFurnishingThumbnailDirectory,currentImageThumbnailDirectory,gpuModelPreparationDirectory,benchBaseColorDirectory,currentWorkspaceRailDirectory,hayesPreopenTerminalDirectory,benchAfterTerminalDirectory,defaultCatalogueDirectory}={}){
+export async function preflightNormalOexCatalog(client,migrationDirectory,supplementalDirectory,{allowWorkspaceMaterial=false,workspaceImportDirectory,workspaceWallImportDirectory,workspaceFurnishingDirectory,workspaceFurnishingWriterDirectory,workspaceFurnishingPublicationDirectory,workspaceMaterialPublicationDirectory,workspaceMaterialMultimapDirectory,workspaceFramePreparationDirectory,hayesOriginalDirectory,hayesDispositionDirectory,hayesReleaseDirectory,modelPreparationDirectory,largeModelDirectory,freshImageDirectory,infoStandPreparationDirectory,workspaceFurnishingThumbnailDirectory,currentImageThumbnailDirectory,gpuModelPreparationDirectory,benchBaseColorDirectory,currentWorkspaceRailDirectory,hayesPreopenTerminalDirectory,benchAfterTerminalDirectory,defaultCatalogueDirectory,quietOakFloorDirectory}={}){
  const relation=(await client.query("SELECT to_regclass('public.schema_migrations') AS name")).rows[0]?.name;
  if(!relation){if(currentWorkspaceRailDirectory||hayesPreopenTerminalDirectory||benchAfterTerminalDirectory||defaultCatalogueDirectory)throw Error('NATIVE_OEX_CATALOG');return undefined;}
  const rows=(await client.query('SELECT name,sha256 FROM public.schema_migrations ORDER BY name')).rows;
@@ -517,6 +562,6 @@ export async function preflightNormalOexCatalog(client,migrationDirectory,supple
  if(!allowWorkspaceMaterial&&rows.some(row=>row?.name===WORKSPACE_MATERIAL_MIGRATION||row?.name===WORKSPACE_MATERIAL_OEX_MIGRATION)||workspaceImportDirectory&&!allowWorkspaceMaterial)throw Error('NATIVE_OEX_CATALOG');
  const names=new Set((await readdir(migrationDirectory)).filter(n=>/^\d+.*\.sql$/.test(n)));
  if(!rows.some(row=>!names.has(row.name))){if(currentWorkspaceRailDirectory||hayesPreopenTerminalDirectory||benchAfterTerminalDirectory||defaultCatalogueDirectory)throw Error('NATIVE_OEX_CATALOG');return undefined;}
- const selected=await recognizeNormalOexCatalog(client,migrationDirectory,supplementalDirectory,{workspaceImportDirectory,workspaceWallImportDirectory,workspaceFurnishingDirectory,workspaceFurnishingWriterDirectory,workspaceFurnishingPublicationDirectory,workspaceMaterialPublicationDirectory,workspaceMaterialMultimapDirectory,workspaceFramePreparationDirectory,hayesOriginalDirectory,hayesDispositionDirectory,hayesReleaseDirectory,modelPreparationDirectory,largeModelDirectory,freshImageDirectory,infoStandPreparationDirectory,workspaceFurnishingThumbnailDirectory,currentImageThumbnailDirectory,gpuModelPreparationDirectory,benchBaseColorDirectory,currentWorkspaceRailDirectory,hayesPreopenTerminalDirectory,benchAfterTerminalDirectory,defaultCatalogueDirectory});
+ const selected=await recognizeNormalOexCatalog(client,migrationDirectory,supplementalDirectory,{workspaceImportDirectory,workspaceWallImportDirectory,workspaceFurnishingDirectory,workspaceFurnishingWriterDirectory,workspaceFurnishingPublicationDirectory,workspaceMaterialPublicationDirectory,workspaceMaterialMultimapDirectory,workspaceFramePreparationDirectory,hayesOriginalDirectory,hayesDispositionDirectory,hayesReleaseDirectory,modelPreparationDirectory,largeModelDirectory,freshImageDirectory,infoStandPreparationDirectory,workspaceFurnishingThumbnailDirectory,currentImageThumbnailDirectory,gpuModelPreparationDirectory,benchBaseColorDirectory,currentWorkspaceRailDirectory,hayesPreopenTerminalDirectory,benchAfterTerminalDirectory,defaultCatalogueDirectory,quietOakFloorDirectory});
  if(!selected)throw Error('NATIVE_OEX_CATALOG');return selected;
 }

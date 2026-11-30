@@ -373,8 +373,9 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
   const metadata = Buffer.from(JSON.stringify({schema: 'org.exhibitos.default-catalogue-release/v1', bundleSchema,
     bundleVersion, minimumManagerVersion: managerVersion, requiredCapabilities: ['fixture'], sourceCommit: commit,
     manifest: {bytes: manifest.length, sha256: digest(manifest)}, items: []}));
-  const runtime = createDefaultCatalogueRuntime(workspace, blobs, {manifest, metadata, tag: 'v1.0.0', commit},
+  const makeRuntime = (selected: boolean) => createDefaultCatalogueRuntime(workspace, blobs, {manifest, metadata, tag: 'v1.0.0', commit},
     managerVersion, async () => undefined, () => {throw Error('unexpected furniture update');}, {
+      ...(selected ? {managerVersion} : {}),
       source(tag) {expect(tag).toBe(binding.tag); return h.source;},
       async readPackaged(file) {return h.cache.get(file.sha256);},
     });
@@ -384,12 +385,16 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
     assertDatabase: (client: PoolClient) => onDatabaseFence(client)} as const;
   const writer = {writerFd: -1, identity: {...workspace, principalId, runtimeGeneration: 'fixture', rootDevice: '1',
     rootInode: '2', lockDevice: '1', lockInode: '3'}, assertLive: async () => {}};
-  const service = new WorkspaceFurnishingIntakes(blobs, owner, writer, runtime);
-  vi.spyOn(service, 'work').mockResolvedValue(false);
   let live = true;
   const origin = 'http://127.0.0.1:13200';
-  const app = buildApp({pool, blobs, auth: {mode: 'local', origin, bindHost: '127.0.0.1'}, nativeExportWorkspace: owner,
-    workspaceFurnishing: service, runtimeAvailable: () => live});
+  function fixtureApp(selected: boolean) {
+    const service = new WorkspaceFurnishingIntakes(blobs, owner, writer, makeRuntime(selected));
+    vi.spyOn(service, 'work').mockResolvedValue(false);
+    const app = buildApp({pool, blobs, auth: {mode: 'local', origin, bindHost: '127.0.0.1'}, nativeExportWorkspace: owner,
+      workspaceFurnishing: service, runtimeAvailable: () => live});
+    return {app, service};
+  }
+  const {app, service} = fixtureApp(true);
   let onResponseClosed: (() => void) | undefined;
   app.addHook('onRequest', async (req, reply) => {
     if (onResponseClosed && req.method === 'POST' && req.url.endsWith('/floor/install')) {
@@ -405,6 +410,17 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
   const session = () => app.inject({method: 'GET', url: '/api/v1/auth/session', headers});
   try {
     const profile = QUIET_OAK_FLOOR_CAPABILITY;
+    const {app: stock} = fixtureApp(false);
+    try {
+      expect((await stock.inject({method: 'GET', url: floor + '/active', headers})).statusCode).toBe(404);
+      const stockSession = (await stock.inject({method: 'GET', url: '/api/v1/auth/session', headers})).json();
+      expect(stockSession.quietOakFloorReleaseProfile).toBe(profile);
+      expect(stockSession.quietOakFloorUpdateProfile).toBeUndefined();
+      const stockCheck = await stock.inject({method: 'POST', url: floor + '/check',
+        headers: {...headers, 'x-csrf-token': request.csrf}, payload: {tag: binding.tag}});
+      expect(stockCheck.statusCode, stockCheck.body).toBe(200);
+      expect(stockCheck.json().update).toBeUndefined();
+    } finally {await stock.close();}
     const activeResponse = await active();
     expect(activeResponse.statusCode, activeResponse.body).toBe(200);
     expect(activeResponse.headers['cache-control']).toBe('no-store');
@@ -469,6 +485,16 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
     const {promise: pointerWritten, resolve: signalPointer} = deferredSignal();
     const {promise: socketClosed, resolve: signalClose} = deferredSignal();
     const {promise: resumeOwner, resolve: resume} = deferredSignal();
+    const originalOperation = service.quietOakFloorOwnerOperation.bind(service);
+    let canceledInstall: ReturnType<typeof originalOperation> | undefined;
+    const operation = vi.spyOn(service, 'quietOakFloorOwnerOperation').mockImplementation((...args) => {
+      const result = originalOperation(...args);
+      if (args[2].action === 'install') {
+        canceledInstall = result;
+        void result.catch(() => {});
+      }
+      return result;
+    });
     onResponseClosed = signalClose;
     onDatabaseFence = async client => {
       const row = (await client.query('SELECT active_sha256 FROM workspace_quiet_oak_floor_active WHERE workspace_id=$1',
@@ -500,6 +526,9 @@ async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: st
       disconnected.destroy();
       resume();
     }
+    expect(canceledInstall).toBeDefined();
+    await expect(canceledInstall).rejects.toMatchObject({code: 'FLOOR_RELEASE_CANCELLED'});
+    operation.mockRestore();
     expect((await active()).json()).toEqual(restore.json());
     onDatabaseFence = async () => {};
     live = false;

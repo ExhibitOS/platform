@@ -55,6 +55,7 @@ export class WorkspaceFurnishingIntakes {
  hasWriterLease(){return this.writer!==undefined;}
  hasDefaultCatalogueUpdates(){return this.defaultCatalogue!==undefined;}
  hasQuietOakFloorPlan(){return this.defaultCatalogue?.floorPlan!==undefined;}
+ hasQuietOakFloorUpdate(){return this.defaultCatalogue?.floorOwnerOperation!==undefined;}
  quietOakFloorPlan(tag:string){
   if(!this.defaultCatalogue?.floorPlan)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
   return this.defaultCatalogue.floorPlan(tag);

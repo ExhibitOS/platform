@@ -42,7 +42,7 @@ export function createDefaultCatalogueRuntime(
   managerVersion: string,
   readPackaged: (file: DefaultCatalogueFile) => Promise<Uint8Array | undefined>,
   sourceFactory: (admit: SourceAdmission) => DefaultCatalogueSource,
-  floor?: {source(tag: string): DefaultCatalogueSource; readPackaged(file: DefaultCatalogueFile): Promise<Uint8Array | undefined>},
+  floor?: {managerVersion?: string; source(tag: string): DefaultCatalogueSource; readPackaged(file: DefaultCatalogueFile): Promise<Uint8Array | undefined>},
 ) {
   const builtIn = admitDefaultCatalogueRelease(baseline.metadata, baseline.manifest, baseline.tag, baseline.commit,
     // Already validated and sealed by the runtime package producer.
@@ -54,21 +54,22 @@ export function createDefaultCatalogueRuntime(
     return packaged?.bytes === file.bytes ? readPackaged(packaged) : undefined;
   });
   const installedCatalogueIds=new Set(installedFurnishingDescriptors().map(d=>installedFurnishingCatalogueFile(d)?.catalogId));
+  const floorManagerVersion = floor?.managerVersion;
   return {
     matchesBinding: (owner: DefaultCatalogueWorkspace, store: unknown) =>
       owner.workspaceId === workspace.workspaceId && owner.tenantId === workspace.tenantId && store === blobs,
     floorPlan: floor ? (tag: string) => {
       if (!QUIET_OAK_FLOOR_TAG.test(tag)) throw new ApiError(400, 'INVALID_INPUT');
-      return planQuietOakFloorRelease(tag, managerVersion, floor.source(tag), floor.readPackaged);
+      return planQuietOakFloorRelease(tag, floorManagerVersion ?? managerVersion, floor.source(tag), floor.readPackaged);
     } : undefined,
-    floorReady: floor ? (client: PoolClient) => assertQuietOakFloorReady(client, managerVersion) : undefined,
-    floorOwnerOperation: floor ? async (
+    floorReady: floorManagerVersion !== undefined ? (client: PoolClient) => assertQuietOakFloorReady(client, floorManagerVersion) : undefined,
+    floorOwnerOperation: floor && floorManagerVersion !== undefined ? async (
       client: PoolClient, command: QuietOakFloorCommand, assertLive: () => Promise<void>, signal?: AbortSignal,
     ) => {
       validateQuietOakFloorCommand(command);
-      await assertQuietOakFloorReady(client, managerVersion);
+      await assertQuietOakFloorReady(client, floorManagerVersion);
       const tag = 'tag' in command ? command.tag : undefined;
-      const updates = quietOakFloorUpdates(client, {workspace, assertLive, signal}, blobs, managerVersion,
+      const updates = quietOakFloorUpdates(client, {workspace, assertLive, signal}, blobs, floorManagerVersion,
         tag ? floor.source(tag) : undefined, floor.readPackaged);
       const profile = QUIET_OAK_FLOOR_CAPABILITY;
       switch (command.action) {
