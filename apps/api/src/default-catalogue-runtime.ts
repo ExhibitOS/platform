@@ -61,6 +61,7 @@ export function createDefaultCatalogueRuntime(
       if (!QUIET_OAK_FLOOR_TAG.test(tag)) throw new ApiError(400, 'INVALID_INPUT');
       return planQuietOakFloorRelease(tag, managerVersion, floor.source(tag), floor.readPackaged);
     } : undefined,
+    floorReady: floor ? (client: PoolClient) => assertQuietOakFloorReady(client, managerVersion) : undefined,
     floorOwnerOperation: floor ? async (
       client: PoolClient, command: QuietOakFloorCommand, assertLive: () => Promise<void>, signal?: AbortSignal,
     ) => {

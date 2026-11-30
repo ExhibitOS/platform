@@ -15,6 +15,9 @@ import {githubQuietOakFloorSource} from './default-catalogue-github-source.ts';
 import {defaultCatalogueBodyKey} from './default-catalogue-persistence.ts';
 import {assertQuietOakFloorReady, runQuietOakFloorOwner} from './quiet-oak-floor-owner.ts';
 import {Auth, type Session} from './auth.ts';
+import {buildApp} from './app.ts';
+import {createDefaultCatalogueRuntime} from './default-catalogue-runtime.ts';
+import {WorkspaceFurnishingIntakes} from './workspace-furnishing-intakes.ts';
 import {quietOakFloorUpdates} from './quiet-oak-floor-persistence.ts';
 import {
   QUIET_OAK_FLOOR_CAPABILITY, QUIET_OAK_FLOOR_MANIFEST, QUIET_OAK_FLOOR_SCHEMA,
@@ -29,6 +32,11 @@ const fixture = vi.hoisted(() => {
     roughness: 'fixture-roughness', preview: 'fixture-preview', notice: 'fixture-notice'}};
 });
 const digest = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex');
+
+// The HTTP fixture has no Manager channel. All route, SQL and Auth logic is real.
+vi.mock('../../../scripts/native-workspace-furnishing-admission.mjs', async importOriginal => ({
+  ...await importOriginal<object>(), assertIssuedFurnishingWriterLease: () => {},
+}));
 
 // Leave the real bundle/statement parser in place. The fixture does not
 // supply a real TSA token or certificate, so only the cryptographic edge is mocked.
@@ -355,6 +363,100 @@ test('floor owner checks before commit and reports uncertainty if the writer is 
   expect(commit).toBe(true);
 });
 
+async function verifyFloorHttp(pool: Pool, request: {token: string; tenantId: string; csrf: string}, principalId: string) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'exhibitos-floor-http-fixture-')));
+  const blobs = new FileBlobStore(root), h = harness(), baselineFloor = quietOakFloorBaseline();
+  const bundleSchema = 'org.exhibitos.default-furnishings/v1', bundleVersion = '1.0.0';
+  const manifest = Buffer.from(JSON.stringify({schema: bundleSchema, bundleVersion, assets: []}));
+  const commit = 'a'.repeat(40);
+  const metadata = Buffer.from(JSON.stringify({schema: 'org.exhibitos.default-catalogue-release/v1', bundleSchema,
+    bundleVersion, minimumManagerVersion: managerVersion, requiredCapabilities: ['fixture'], sourceCommit: commit,
+    manifest: {bytes: manifest.length, sha256: digest(manifest)}, items: []}));
+  const runtime = createDefaultCatalogueRuntime(workspace, blobs, {manifest, metadata, tag: 'v1.0.0', commit},
+    managerVersion, async () => undefined, () => {throw Error('unexpected furniture update');}, {
+      source(tag) {expect(tag).toBe(binding.tag); return h.source;},
+      async readPackaged(file) {return h.cache.get(file.sha256);},
+    });
+  const owner = {...workspace, principalId, workspaceFurnishingStool: true, workspaceFurnishingRoomVisual: true,
+    workspaceFurnishingArtworkFrame: true, workspaceFurnishingArtworkFrameModels: true, assertDatabase: async () => {} } as const;
+  const writer = {writerFd: -1, identity: {...workspace, principalId, runtimeGeneration: 'fixture', rootDevice: '1',
+    rootInode: '2', lockDevice: '1', lockInode: '3'}, assertLive: async () => {}};
+  const service = new WorkspaceFurnishingIntakes(blobs, owner, writer, runtime);
+  vi.spyOn(service, 'work').mockResolvedValue(false);
+  let live = true;
+  const origin = 'http://127.0.0.1:13200';
+  const app = buildApp({pool, blobs, auth: {mode: 'local', origin, bindHost: '127.0.0.1'}, nativeExportWorkspace: owner,
+    workspaceFurnishing: service, runtimeAvailable: () => live});
+  const headers = {host: '127.0.0.1:13200', origin, cookie: 'exhibitos_local_session=' + request.token};
+  const floor = '/api/v1/tenants/' + request.tenantId + '/workspace/default-catalogue/floor';
+  const post = (path: string, payload: object, csrf = request.csrf) => app.inject({
+    method: 'POST', url: floor + path, headers: {...headers, 'x-csrf-token': csrf}, payload,
+  });
+  const active = (path = '/active') => app.inject({method: 'GET', url: floor + path, headers});
+  const session = () => app.inject({method: 'GET', url: '/api/v1/auth/session', headers});
+  try {
+    const profile = QUIET_OAK_FLOOR_CAPABILITY;
+    const activeResponse = await active();
+    expect(activeResponse.statusCode, activeResponse.body).toBe(200);
+    expect(activeResponse.headers['cache-control']).toBe('no-store');
+    const installed = activeResponse.json();
+    expect(installed.previousManifestSha256).toBe(baselineFloor.manifestSha256);
+    const restore = await post('/restore', {activeManifestSha256: installed.activeManifestSha256,
+      previousManifestSha256: installed.previousManifestSha256});
+    expect(restore.statusCode, restore.body).toBe(200);
+    expect(restore.json()).toEqual({profile, activeManifestSha256: baselineFloor.manifestSha256,
+      previousManifestSha256: installed.activeManifestSha256});
+
+    const schemaPin = await pool.query('SELECT sha256 FROM schema_migrations WHERE name=$1', ['058_quiet_oak_floor.sql']);
+    await pool.query('UPDATE schema_migrations SET sha256=$1', ['0'.repeat(64)]);
+    expect((await session()).json()).toMatchObject({quietOakFloorReleaseProfile: profile});
+    expect((await session()).json().quietOakFloorUpdateProfile).toBeUndefined();
+    expect((await active()).statusCode).toBe(503);
+    const legacy = await post('/check', {tag: binding.tag});
+    expect(legacy.statusCode, legacy.body).toBe(200);
+    expect(legacy.json()).toMatchObject({profile, tag: binding.tag, manifestSha256: installed.activeManifestSha256});
+    expect(legacy.json().update).toBeUndefined();
+    await pool.query('UPDATE schema_migrations SET sha256=$1', [schemaPin.rows[0].sha256]);
+    expect((await session()).json()).toMatchObject({quietOakFloorUpdateProfile: profile});
+    expect((await active('/active?extra=x')).statusCode).toBe(400);
+    expect((await post('/check', {tag: binding.tag, extra: true})).statusCode).toBe(400);
+    expect((await post('/check', {tag: 'v1.1.0'})).statusCode).toBe(400);
+    expect((await post('/check', {tag: binding.tag}, 'invalid')).statusCode).toBe(403);
+
+    const planResult = await post('/check', {tag: binding.tag});
+    expect(planResult.statusCode, planResult.body).toBe(200);
+    const plan = planResult.json();
+    expect(plan).toEqual({profile, tag: binding.tag,
+      active: {bundleVersion: '0.0.0', manifestSha256: baselineFloor.manifestSha256},
+      update: {bundleVersion: '1.1.0', manifestSha256: installed.activeManifestSha256,
+        planSha256: expect.stringMatching(/^[a-f0-9]{64}$/), added: [{id: fixture.id, version: 1}],
+        changed: [], downloadBytes: Buffer.byteLength(fixture.bodies.roughness)}});
+    const expected = {tag: binding.tag, activeManifestSha256: plan.active.manifestSha256,
+      candidateManifestSha256: plan.update.manifestSha256, planSha256: plan.update.planSha256};
+    const malformed = await post('/install', {...expected, planSha256: 42});
+    expect(malformed.statusCode).toBe(400);
+    expect((await post('/restore', {activeManifestSha256: plan.active.manifestSha256})).statusCode).toBe(400);
+    const stale = await post('/install', {...expected, planSha256: '0'.repeat(64)});
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().code).toBe('DEFAULT_CATALOGUE_STALE');
+    expect((await active()).json()).toEqual(restore.json());
+    const install = await post('/install', expected);
+    expect(install.statusCode, install.body).toBe(200);
+    expect(install.json()).toEqual({profile, tag: binding.tag, active: {bundleVersion: '1.1.0',
+      manifestSha256: expected.candidateManifestSha256}, previous: plan.active, downloadedBytes: plan.update.downloadBytes});
+    expect((await active()).json()).toEqual(installed);
+    const wrongRestore = await post('/restore', {activeManifestSha256: expected.candidateManifestSha256, previousManifestSha256: '9'.repeat(64)});
+    expect(wrongRestore.statusCode).toBe(409);
+    expect(wrongRestore.json().code).toBe('FLOOR_RELEASE_STALE');
+    live = false;
+    expect((await active()).statusCode).toBe(503);
+    expect((await session()).json().quietOakFloorUpdateProfile).toBeUndefined();
+  } finally {
+    await app.close();
+    await rm(root, {recursive: true, force: true});
+  }
+}
+
 const database = process.env.QUIET_OAK_FLOOR_TEST_PG;
 test.skipIf(!database)('floor CAS uses real transactions in an initially empty disposable PostgreSQL database', async () => {
   const pool = new Pool({connectionString: database});
@@ -403,6 +505,8 @@ test.skipIf(!database)('floor CAS uses real transactions in an initially empty d
       await assertQuietOakFloorReady(client, managerVersion);
       return work(client);
     }));
+    await pool.query('CREATE TABLE workspace_furnishing_intakes (id uuid PRIMARY KEY)');
+    await verifyFloorHttp(pool, request, userId);
   } finally {
     await pool.end();
   }

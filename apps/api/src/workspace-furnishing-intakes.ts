@@ -59,12 +59,32 @@ export class WorkspaceFurnishingIntakes {
   if(!this.defaultCatalogue?.floorPlan)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
   return this.defaultCatalogue.floorPlan(tag);
  }
- async quietOakFloorOwnerOperation(auth:Auth,request:Parameters<typeof runQuietOakFloorOwner>[1],command:QuietOakFloorCommand){
+ async quietOakFloorReady(c:PoolClient,s:Session){
+  if(!this.defaultCatalogue?.floorReady||!this.writer)throw new ApiError(503,'FLOOR_RELEASE_UNAVAILABLE');
+  await this.checkOwner(c,s);
+  await this.defaultCatalogue.floorReady(c);
+  await this.writer.assertLive();
+ }
+ async quietOakFloorOwnerOperation(auth:Auth,request:Parameters<typeof runQuietOakFloorOwner>[1],command:QuietOakFloorCommand,
+  assertRuntime:()=>void){
   const operation=this.defaultCatalogue?.floorOwnerOperation,writer=this.writer;
   if(!operation||!writer)throw new ApiError(503,'FLOOR_RELEASE_UNAVAILABLE');
-  return runQuietOakFloorOwner(auth,request,{
-   authorize:(client,session)=>this.checkOwner(client,session),assertWriterLive:()=>writer.assertLive(),
-  },command.action==='install'||command.action==='restore',(client,assertLive)=>operation(client,command,assertLive,request.signal));
+  const scopedAuth = command.action === 'read' ? {
+   requestForNativeWorkspaceMutation: <T>(token:string|undefined,tenantId:string,_csrf:string|undefined,
+    work:(client:PoolClient,session:Session)=>Promise<T>)=>auth.request(token,tenantId,undefined,false,work),
+  } : auth;
+  return runQuietOakFloorOwner(scopedAuth,request,{
+   authorize:async(client,session)=>{assertRuntime();await this.checkOwner(client,session);assertRuntime();},
+   assertWriterLive:async()=>{await writer.assertLive();assertRuntime();},
+  },command.action==='install'||command.action==='restore',async(client,assertLive)=>{
+   try{return await operation(client,command,assertLive,request.signal);}
+   catch(error){
+    // Hosts with only the earlier floor planner keep its existing check reply.
+    if(command.action==='check'&&error instanceof ApiError&&error.code==='FLOOR_RELEASE_UNAVAILABLE')
+     return this.quietOakFloorPlan(command.tag);
+    throw error;
+   }
+  });
  }
  defaultCatalogueUpdates(c:PoolClient){
   if(!this.defaultCatalogue)throw new ApiError(404,'DEFAULT_CATALOGUE_UNAVAILABLE');
