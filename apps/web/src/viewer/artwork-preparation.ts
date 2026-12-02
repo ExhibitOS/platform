@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Camera,Material,Object3D,Scene,WebGLRenderer} from 'three';
 
 type Program={program:WebGLProgram|undefined;isReady():boolean};

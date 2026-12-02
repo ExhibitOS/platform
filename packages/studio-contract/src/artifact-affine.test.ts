@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {artifactPoint,artifactCorners,artifactBounds,artifactHullHit,artifactSweptCapsuleHit,validateArtifactPose,validateArtworkWalkingProfile,IDENTITY_ARTIFACT_POSE as I,type ArtifactPose} from './artifact-affine.js';
 const half=Math.SQRT1_2;

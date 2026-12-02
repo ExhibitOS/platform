@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type * as Three from 'three';
 import {pairedWallRevealFinish,pairedWallStructuralSpan,validateWorkspaceFurnishings,WORKSPACE_FURNISHING_NAMESPACE,type architecturalWallBoxes,type WallFinish,type WorkspaceFurnishings} from '@exhibitos/studio-contract';
 import {qualifiedModularPortalTarget,workspaceFitGeometry} from '@exhibitos/spec/workspace-fit-models';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {ceilingRailAttachmentMatrix,ceilingRailDerivedPose,validateCeilingRailAttachments,type CeilingRailAttachment} from '@exhibitos/spec/ceiling-rail';
 export {ceilingRailAttachmentMatrix,ceilingRailDerivedPose};
 export type WorkspaceCeilingAttachment=CeilingRailAttachment;

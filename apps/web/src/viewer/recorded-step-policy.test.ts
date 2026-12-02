@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { recordedStepPolicy, RecordedStepSession, type StepConditions, type VerifiedStepSample } from "./recorded-step-policy.ts";

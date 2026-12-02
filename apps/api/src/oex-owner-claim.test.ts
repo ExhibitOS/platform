@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {mkdtemp,stat,rm,realpath,readdir,mkdir,unlink,writeFile,readFile,open as fsOpen} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';

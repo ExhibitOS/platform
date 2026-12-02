@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Opt-in current-version supplement; never apply during ordinary reopen.
 -- Ready candidates and selection events are immutable, not a mutable pointer.
 CREATE TABLE workspace_furnishing_thumbnail_candidates (

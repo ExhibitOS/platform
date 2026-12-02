@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {SURFACE_MATERIAL_PACKS,selectedSurfaceMaterialPacks,type SurfaceMaterialPack} from '@exhibitos/spec/surface-material-resources';
 import type {SurfaceTextureBinding} from './surface-textures.js';
 export const SURFACE_TEXTURE_PACKS=SURFACE_MATERIAL_PACKS;

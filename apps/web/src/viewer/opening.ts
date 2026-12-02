@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {validateOpeningClientMessage,validateOpeningServerMessage,type OpeningClientMessage,type OpeningSnapshot,type OpeningParticipant} from '@exhibitos/studio-contract';
 import type {PresenceSocket} from './realtime';
 import {OpeningVoice,type VoiceStats} from './opening-rtc';

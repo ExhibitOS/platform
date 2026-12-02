@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** One 96px preview: encoding scratch, bounded data URL and DOM decoded/GPU image.
  * Reserved separately from displayed artwork allocations; never loads an asset. */
 export const MAP_THUMBNAIL_RESERVE_BYTES=512*1024;

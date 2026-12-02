@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Opt-in fresh catalog only. Existing 036 owners and unknown live claims are
 -- never migrated by ordinary open; a retained claim without identity fails.
 ALTER TABLE workspace_furnishing_intakes

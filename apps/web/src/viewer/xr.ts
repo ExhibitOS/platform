@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {Box3, Group, Matrix4, Scene, Vector3, type Camera, type Object3D, type WebGLRenderer} from 'three';
 export type XrMode='immersive-ar'|'immersive-vr';
 export interface XrState {phase:'checking'|'unsupported'|'ready'|'requesting'|'active'|'error';ar:boolean;vr:boolean;mode:XrMode|null;placed:boolean;message:string;quickLookURL:string|null;exporting:boolean}

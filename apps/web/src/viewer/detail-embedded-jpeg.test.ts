@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,it,vi} from 'vitest';
 import {createHayesDetailJpegDecoder,type HayesDetailJpegDescriptor} from './detail-embedded-jpeg';
 const sourceSha256='e66715a51c9cad0b904d2715d5b27fb80b97d43fe8c2a3cd10276c1b336a2cf6',imageSha256='b664100de1942a37e8e033b1fb4d21a60f9e07226e18e96e3b5910f591f5980f';

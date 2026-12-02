@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Correlates a Manager observation with the exact Viewer-issued save frame.
  * This validates framing only; caller independently checks the real PUT/GET,
  * session, current owner and the committed import before accepting a save. */

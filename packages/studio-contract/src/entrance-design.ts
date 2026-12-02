@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {MaterialValidation} from './index.js';
 export type EntranceThemeId='catalogue'|'poster'|'artwork'|'invitation'|'threshold';
 export type EntranceCoverEffect='none'|'fold'|'mask'|'fade'|'card';

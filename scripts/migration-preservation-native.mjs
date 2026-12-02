@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Explicit native component test; requires a fresh disposable PostgreSQL cluster.
 import pg from 'pg';
 import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';

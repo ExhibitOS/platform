@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { fstatSync } from 'node:fs';
 /** One bounded inherited stdin pipe or local socketpair from the owning Manager. Never a network listener,
  * file credential, environment token, URL or publicly callable bootstrap. */

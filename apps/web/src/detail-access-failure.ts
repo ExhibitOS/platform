@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Settlement of work owned by one static detail access call only. This is not
  * authority to fall back, proof of renderer retirement, or physical GPU release. */
 export class DetailAccessFailure extends Error {

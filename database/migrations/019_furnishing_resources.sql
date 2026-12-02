@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Retain only selected OEX furnishing payloads and their exact CC0 notices.
 -- Catalogue identity is independent of remapped exhibition/asset UUID paths.
 CREATE TABLE studio_furnishing_resources (

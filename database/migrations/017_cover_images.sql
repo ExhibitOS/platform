@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Separate immutable PNG source/approval; existing audio tables stay WAV-only.
 CREATE TABLE studio_cover_images (
  tenant_id uuid NOT NULL, exhibition_id uuid NOT NULL, id uuid NOT NULL,

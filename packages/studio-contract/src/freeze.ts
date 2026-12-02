@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Platform-owned signed offline envelope; the enclosed OEX remains the public Spec format. */
 export const FREEZE_VERSION = '1.0.0-draft.1';
 export const MAX_FREEZE_BYTES = 128 * 1024 * 1024;

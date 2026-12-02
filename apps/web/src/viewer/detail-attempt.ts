@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** A candidate is either independently owned or only pinned from a scene.
  * The borrowed variant can never be sent to the owned-object disposer. */
 export type DetailAttemptValue<T>={ownership:'owned'|'borrowed';value:T};

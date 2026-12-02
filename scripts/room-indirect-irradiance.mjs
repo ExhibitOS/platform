@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 const epsilon = 1e-5;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));

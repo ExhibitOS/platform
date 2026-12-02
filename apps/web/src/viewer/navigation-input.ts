@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export type WalkAction =
   "forward" | "backward" | "left" | "right" | "turn-left" | "turn-right" | "look-up" | "look-down";
 export type WalkingPauseReason = "user" | "panel" | "settings" | "blur" | "window" | "hidden" | "escape" | "pointerlock" | "bench-return";

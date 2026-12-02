@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {constants} from 'node:fs';
 import {lstat,mkdir,open,realpath,rmdir,statfs,unlink} from 'node:fs/promises';
 import {dirname,join} from 'node:path';

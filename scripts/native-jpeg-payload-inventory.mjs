@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFileSync} from 'node:fs';
 const expected=JSON.parse(readFileSync(new URL('./native-jpeg-darwin-arm64-inventory-v1.json',import.meta.url),'utf8'));
 const roots=expected.packages.map(p=>`platform/node_modules/${p.name}/`);

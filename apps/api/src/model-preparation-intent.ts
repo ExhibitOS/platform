@@ -1,5 +1,5 @@
 import {validDisplayReference,preparedDisplayReference,type ProvisionalDisplayReference} from './model-preparation-display-reference.ts';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {ApiError} from './api-error.ts';
 import {COMPACT_MODEL_RECIPE,COMPACT_MODEL_RECIPE_SHA256,LARGE_MODEL_RECIPE,LARGE_MODEL_RECIPE_SHA256,modelPreparationHash,type CompactModelProfile,type CompactModelReceipt} from './oam-original-preparation.ts';

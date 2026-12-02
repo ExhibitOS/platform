@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,it,expect} from 'vitest';
 import {ViewerAnalytics,type ViewerAnalyticsEvent} from './analytics';
 const publicationId='10000000-0000-4000-8000-000000000001';

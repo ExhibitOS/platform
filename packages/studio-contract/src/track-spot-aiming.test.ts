@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {solveTrackSpotAiming as solve,type TrackSpotAimInput,type TrackSpotAimResult,type TrackSpotAimSuccess} from './track-spot-aiming.js';
 import type {WasherVector} from './wallwasher-mount-head.js';

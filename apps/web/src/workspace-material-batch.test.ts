@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {openWorkspaceMaterialBatch,type MaterialBatchRecord} from './workspace-material-batch.mjs';
 const revision='a'.repeat(64),id='11111111-1111-4111-8111-111111111111';

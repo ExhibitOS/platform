@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Retain receipts and immutable identity/hash; cleanup deletes only job-owned disposable objects.
 CREATE TABLE oex_import_jobs (
  tenant_id uuid NOT NULL REFERENCES tenants(id), id uuid NOT NULL, user_id uuid NOT NULL REFERENCES users(id),

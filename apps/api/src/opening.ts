@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {FastifyInstance} from 'fastify';
 import type {IncomingMessage} from 'node:http';
 import type {Duplex} from 'node:stream';

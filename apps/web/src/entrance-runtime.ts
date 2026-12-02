@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {entranceFor,entryPresentationFor,resolveEntranceDesign,type EntranceThemeId,type ResolvedEntranceDesign} from '@exhibitos/studio-contract';
 import type {CSSProperties} from 'react';
 import type {Exhibition} from '@exhibitos/spec';

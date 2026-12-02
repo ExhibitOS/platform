@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Public identifiers are distinct from the private registered material source.
 -- Original maps remain in their owner-bound workspace, without a new blob copy.
 CREATE TABLE publication_workspace_materials (

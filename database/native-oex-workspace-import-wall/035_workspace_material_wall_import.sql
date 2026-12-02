@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Separate opt-in supplement. Applied only under an explicitly qualified
 -- wall/mixed capability after the immutable 033/034 catalog is verified.
 CREATE OR REPLACE FUNCTION workspace_material_import_complete() RETURNS trigger LANGUAGE plpgsql AS $$

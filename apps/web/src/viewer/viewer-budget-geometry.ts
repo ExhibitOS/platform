@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import * as three from 'three';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {surfacePanels,wallFinishesFor,floorFor,furnishingsFor,resolveFurnishing,WORKSPACE_FURNISHING_NAMESPACE,frameImageFootprintForArtwork,frameAttachmentMetricFit,artworkFrameModel,artworkFrameFit,portalFinishModel,benchesFor,resolveViewerBudgetPolicy,freezeCanonical,daylightFor,daylightDirection,type ViewerBudgetGeometryInput,type ViewerBudgetGeometryResult,type ViewerBudgetAssetReference,type ViewerBudgetUsage,type WorkspaceFurnishings,type WorkspaceFurnishingDescriptor} from '@exhibitos/studio-contract';

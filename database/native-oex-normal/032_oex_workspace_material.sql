@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Explicit opt-in profile for a new qualified workspace. Earlier migrations,
 -- rows, job identities and provenance are preserved.
 ALTER TABLE oex_import_jobs DROP CONSTRAINT oex_import_jobs_bounded_profile_check;

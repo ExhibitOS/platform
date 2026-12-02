@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import * as three from 'three';
 import {TransformControls,TransformControlsGizmo,TransformControlsPlane} from 'three/addons/controls/TransformControls.js';
 import {expect,it} from 'vitest';

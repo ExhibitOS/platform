@@ -30,11 +30,14 @@ if(createHash("sha256").update(basisNotice).digest("hex")!==basisPins.licenseSha
 const wordmarkNotice=await readFile(new URL("../vendor/notices/wordmark-NOTICE.txt",import.meta.url),"utf8");
 const manropeLicense=await readFile(new URL("../vendor/notices/Manrope-OFL.txt",import.meta.url),"utf8");
 if(createHash("sha256").update(manropeLicense).digest("hex")!=="58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b")throw Error("MANROPE_LICENSE_INTEGRITY");
+const platformLicense = await readFile(new URL("../LICENSE", import.meta.url), "utf8");
+const platformScope = await readFile(new URL("../LICENSES/README.md", import.meta.url), "utf8");
 const notices = [
+  "ExhibitOS Platform license and scope\n\n" + platformScope + "\n" + platformLicense + "\n",
   wordmarkNotice+"\n"+manropeLicense+"\n",
   "Basis Universal transcoder bundled by Three.js (https://github.com/BinomialLLC/basis_universal), Apache-2.0. Original license follows.\n"+basisNotice+"\n",
   "LTC BRDF data bundled through Three.js RectAreaLightTexturesLib. Original source: https://github.com/selfshadow/ltc_code/\n"+ltcNotice+"\n",
-  "Third-party implementations included in the ExhibitOS web bundle.\nTheir original licenses apply independently of the project AGPL license.\n",
+  "Third-party implementations included in the ExhibitOS web bundle.\nTheir original licenses apply independently of the Platform project license.\n",
 ];
 for (const name of packages) {
   // Resolve the actual browser workspace entry even when package exports hide package.json.
@@ -58,9 +61,18 @@ for (const name of packages) {
     `\n--- ${name} ${metadata.version} (${metadata.license}) ---\n\n${license}`,
   );
 }
+const specRoot = new URL("../node_modules/@exhibitos/spec/", import.meta.url);
+const spec = JSON.parse(await readFile(new URL("package.json", specRoot), "utf8"));
+const lock = JSON.parse(await readFile(new URL("../package-lock.json", import.meta.url), "utf8"));
+const specPin = lock.packages["node_modules/@exhibitos/spec"];
+if (spec.name !== "@exhibitos/spec" || spec.version !== specPin?.version ||
+    spec.license !== specPin.license || spec.license !== "Apache-2.0") {
+  throw Error("SPEC_NOTICE_PROVENANCE");
+}
 notices.push(
-  "\n--- @exhibitos/spec 0.1.0-draft.38 browser document validators/schemas (Apache-2.0) ---\nCopyright 2026 ExhibitOS contributors\nDocument-only browser adaptation and exact furnishing inventory validator; original package bytes are pinned in vendor/.\n" +
-    (await readFile("node_modules/@exhibitos/spec/LICENSE", "utf8")),
+  `\n--- ${spec.name} ${spec.version} browser document validators/schemas (${spec.license}) ---\n` +
+    "Copyright 2026 ExhibitOS contributors\nDocument-only browser adaptation and exact furnishing inventory validator; original package bytes are pinned in vendor/.\n" +
+    (await readFile(new URL("LICENSE", specRoot), "utf8")),
 );
 for(const id of ['WoodFloor051','Marble006','Tiles074','Carpet004','quiet-oak-herringbone'])notices.push('\n--- Built-in floor texture asset (independent CC0 license) ---\n'+await readFile(`vendor/notices/${id}-CC0-1.0.txt`,'utf8'));
 for(const id of ['museum-matte-paint','fine-lime-plaster','fine-gallery-concrete'])notices.push('\n--- Built-in surface texture asset (independent CC0 license) ---\n'+await readFile(`apps/web/public/surface-material-notices/${id}-1.txt`,'utf8'));

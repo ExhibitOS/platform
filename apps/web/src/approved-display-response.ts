@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** A response treatment marker supplements, never replaces, current scope,
  * approval, revision/hash and bounded-content checks at each native consumer. */
 export function approvedDisplayCopyResponse(headers:Pick<Headers,'get'>){

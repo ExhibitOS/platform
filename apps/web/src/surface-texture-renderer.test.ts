@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import * as three from 'three';
 import {expect,test} from 'vitest';
 import type {Exhibition} from '@exhibitos/spec';

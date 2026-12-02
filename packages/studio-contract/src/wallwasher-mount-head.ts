@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Pure pose algebra for explicitly admitted producer metadata. This does not
  * qualify mechanical travel, authenticate bounds, or rewrite LightAttachments.
  * Positions/bounds are metres; headPitch and approved intervals are radians.

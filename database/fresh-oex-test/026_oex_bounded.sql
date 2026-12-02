@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Selected fresh native test only; this directory is not the ordinary
 -- migration sequence and must never be applied to an existing workspace.
 ALTER TABLE oex_import_jobs ADD COLUMN archive_profile text;

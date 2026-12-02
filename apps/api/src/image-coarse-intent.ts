@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {ApiError} from './api-error.ts';
 import {APPROVED_DEMO_DISPLAY_FILES} from './approved-demo-display-files.ts';
 export interface ImageCoarseIntent {version:1;profile:'viewer-png-box-512-v1';approvalId?:string;artworkRevision:number}

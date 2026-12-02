@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Publication IDs are public; the workspace source tuple and descriptor remain private.
 -- Model bytes remain at their registered workspace object, with no new object copy.
 CREATE TABLE publication_workspace_furnishings (

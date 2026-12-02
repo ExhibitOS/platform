@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {BoxGeometry,BoxHelper,EdgesGeometry,Group,LineBasicMaterial,LineSegments,Mesh,Raycaster,Vector2,type Material,type Object3D} from 'three';
 import type {PlacementPreviewContext} from './geometry/placement-preview';
 import type {NativePlacement} from './native-placement';

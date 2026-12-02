@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {UserAssetCatalogueEntry} from './user-asset-catalogue.js';
 import {ARTICULATED_TRACK_SPOT_PROFILE as profile,ARTICULATED_TRACK_SPOT_IDENTITY as source} from './track-spot-articulated-profile.js';
 const root='assets/furnishings/exhibitos-authored-20261115/museum-track-spot-articulated';

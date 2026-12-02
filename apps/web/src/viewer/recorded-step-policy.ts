@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Metadata policy; existing StrideClock remains the only movement trigger.
 export const RECORDED_STEP_LIMITS = Object.freeze({ maxSamples: 16, maxIdLength: 128,
   minClipSeconds: 0.04, maxClipSeconds: 1.5, maxSourceSeconds: 60 });

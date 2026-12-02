@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 ALTER TABLE import_jobs DROP CONSTRAINT import_prepared_shape;
 ALTER TABLE import_jobs ADD CONSTRAINT import_prepared_shape CHECK (
  (mime IN ('model/gltf-binary','image/png') AND derived IS NULL AND derived_object_key IS NULL

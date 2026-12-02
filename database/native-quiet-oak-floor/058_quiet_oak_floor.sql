@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 CREATE TABLE workspace_quiet_oak_floor_releases (
  workspace_id uuid NOT NULL REFERENCES local_workspaces(id),
  manifest_sha256 text NOT NULL CHECK (manifest_sha256 ~ '^[a-f0-9]{64}$'),

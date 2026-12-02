@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash} from 'node:crypto';
 import {readOex,writeOex,packageMediaAssetManifest,revisionHash,OexError} from '@exhibitos/spec';
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');

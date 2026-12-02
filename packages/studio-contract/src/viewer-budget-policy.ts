@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 export const VIEWER_BUDGET_NAMESPACE='org.exhibitos.studio/viewer-budget';
 export const VIEWER_BUDGET_POLICY_VERSION=1 as const;

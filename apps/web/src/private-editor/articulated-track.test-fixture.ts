@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {ARTICULATED_TRACK_SPOT_IDENTITY,WORKSPACE_FURNISHING_NAMESPACE,ceilingRailAttachmentMatrix,ceilingRailDerivedPose,type TrackSpotAimBinding,type WorkspaceFurnishingDescriptor} from '@exhibitos/studio-contract';
 import {paintingWasherCandidate,lightId,assetId} from '../../../../packages/studio-contract/test-fixtures/wallwasher';
 

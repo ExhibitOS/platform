@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {DetailFeatureReport,DetailTextureFeatures} from '@exhibitos/studio-contract';
 import {COMPACT_MODEL_LIMITS,inspectCompactModelSource,type ModelPreparationInput} from './oam-original-preparation.ts';
 

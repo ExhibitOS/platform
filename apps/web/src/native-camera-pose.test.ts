@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {clearNativeCameraPose,nativeCameraPoseRefresh,publishNativeCameraPose} from './native-camera-pose';
 const frameToken='11111111-1111-4111-8111-111111111111:7';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,test,vi} from 'vitest';
 import {GPU_MODEL_PROFILE,GPU_MODEL_RECIPE_SHA256} from '@exhibitos/studio-contract';
 import {createGpuCandidatePreviewAuthority} from './gpu-candidate-preview-authority';

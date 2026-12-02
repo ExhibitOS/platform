@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export const NATIVE_OEX_FILE_FORMATS=['1.0.0-draft.9','1.0.0-draft.10'] as const;
 export type NativeOexFileFormat=typeof NATIVE_OEX_FILE_FORMATS[number];
 export const CURRENT_WORKSPACE_RAIL_OEX_FORMAT='1.0.0-draft.23' as const;

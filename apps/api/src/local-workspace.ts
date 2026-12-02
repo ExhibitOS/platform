@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Private native bootstrap, never an HTTP route. Existing Auth.request, roles,
  * tenant binding, CSRF and Origin checks still authorize every CMS operation. */
 import type { Pool,PoolClient } from 'pg';

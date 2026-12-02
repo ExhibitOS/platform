@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {FLOOR_RESOURCE_PACKS,type FloorResourcePack} from '@exhibitos/spec/floor-resources';
 import {DEFAULT_MATERIAL,isPbrMaterial,type PbrMaterial} from './pbr-material.js';
 export const FLOOR_NAMESPACE='org.exhibitos.studio/floors';

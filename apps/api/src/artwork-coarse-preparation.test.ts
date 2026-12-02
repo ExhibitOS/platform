@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect,vi} from 'vitest';
 import type {Artwork} from '@exhibitos/spec';
 const data=vi.hoisted(()=>{const b=Buffer.alloc(40);Buffer.from('89504e470d0a1a0a','hex').copy(b);b.writeUInt32BE(512,16);b.writeUInt32BE(408,20);return {coarse:b};});

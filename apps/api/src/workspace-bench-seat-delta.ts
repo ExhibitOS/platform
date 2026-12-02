@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {applyBenchCommand,benchesFor,presentationFor,proposeWorkspaceDefaultSeats,validateWorkspaceFurnishings,WORKSPACE_FURNISHING_NAMESPACE,type WorkspaceFurnishingDescriptor,type WorkspaceFurnishings} from '@exhibitos/studio-contract';
 import {installedWorkspaceBenchSeat} from './installed-workspace-furnishing.ts';

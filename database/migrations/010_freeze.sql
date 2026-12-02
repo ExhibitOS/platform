@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 CREATE TABLE freeze_requests (
  tenant_id uuid NOT NULL REFERENCES tenants(id), id uuid NOT NULL UNIQUE, user_id uuid NOT NULL REFERENCES users(id),
  request_id uuid NOT NULL, exhibition_id uuid NOT NULL,

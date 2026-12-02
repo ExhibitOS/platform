@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {COMPACT_MODEL_RECIPE,COMPACT_MODEL_RECIPE_SHA256,type CompactModelReceipt} from './oam-original-preparation.ts';
 import {modelPreparationIntent,modelReceiptDigest,createModelPreparationReceipt,modelPreparationReceipt,modelPreparationView} from './model-preparation-intent.ts';

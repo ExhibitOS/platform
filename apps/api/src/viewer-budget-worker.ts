@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {parentPort,workerData} from 'node:worker_threads';
 import type {ViewerBudgetAssetReference,ViewerBudgetGeometryAnalyzer} from '@exhibitos/studio-contract';
 const port=parentPort;

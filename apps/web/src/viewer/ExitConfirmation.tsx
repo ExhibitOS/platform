@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useEffect,useId,useRef,useState} from 'react';
 import {exitDestinationUrl,type ViewerExitDoor} from '@exhibitos/studio-contract';
 

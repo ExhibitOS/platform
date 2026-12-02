@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {TrackSpotAimGeometry,TrackSpotAimEnvelope} from './track-spot-aiming.js';
 import type {WasherVector} from './wallwasher-mount-head.js';
 const v=(x:number,y:number,z:number):WasherVector=>Object.freeze([x,y,z] as const);

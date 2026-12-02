@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {GPU_MODEL_PROFILE,GPU_MODEL_RECIPE_SHA256,MAX_GPU_MODEL_TRIANGLES} from '@exhibitos/studio-contract';
 import {checkedGpuCandidatePreviewRequest,type GpuCandidatePreviewBegin} from './gpu-candidate-preview-wire';
 

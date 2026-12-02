@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,it,expect} from 'vitest';
 import {CURATION_NAMESPACE,curationFor,validateViewerCuration,curationDurationValid} from './curation.js';
 import {EXPERIENCE_NAMESPACE} from './experience.js';

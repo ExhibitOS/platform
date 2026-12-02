@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Immutable public metadata and qualified bytes are separate from private authoring.
 CREATE TABLE studio_publications (
  tenant_id uuid NOT NULL, id uuid PRIMARY KEY,

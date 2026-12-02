@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork,Exhibition} from '@exhibitos/spec';
 import type {Camera,Object3D,Scene,WebGLRenderer} from 'three';
 /** Native-only installer; the public renderer imports no placement implementation. */

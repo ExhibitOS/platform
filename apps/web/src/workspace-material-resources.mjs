@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {footstepResourcesFor} from '@exhibitos/spec/footstep-resources';
 /** The verified publication descriptor binds auxiliary maps to the existing
  * content-addressed public resource channel. Color remains the material asset. */

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 """Fetch and verify the pinned supplier inputs into an isolated directory."""
 import hashlib
 import json

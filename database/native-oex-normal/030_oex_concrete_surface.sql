@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Extend the immutable resource registry without changing earlier migrations.
 ALTER TABLE studio_surface_material_resources DROP CONSTRAINT studio_surface_material_resources_pack_id_check;
 ALTER TABLE studio_surface_material_resources ADD CONSTRAINT studio_surface_material_resources_pack_id_check

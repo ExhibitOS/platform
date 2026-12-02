@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHmac,timingSafeEqual} from 'node:crypto';
 
 const names=['workspaceId','tenantId','principalId','runtimeGeneration','jobId','attemptId','generation','stageId','reservationId','reservationGeneration'] as const;

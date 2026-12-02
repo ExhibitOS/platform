@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Reusable bounded profile. OAM is a representative test input, not an allowlist.
 // Import custody, rights and approval remain the ordinary caller's obligations.
 import {createHash} from 'node:crypto';

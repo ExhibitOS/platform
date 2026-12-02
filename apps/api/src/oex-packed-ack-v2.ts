@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {NativeOexFileFormat} from './oex-file-format.ts';
 import {decodePackedCurrentWorkspaceRailOexDocuments,decodePackedOexDocumentsV2,decodePackedWorkspaceOexDocuments} from './oex-packed-documents-v2.ts';
 import {packedCurrentWorkspaceRailOexInventory,packedOexInventory,packedWorkspaceOexInventory} from './oex-packed-output.ts';

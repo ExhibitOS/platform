@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,it,vi} from 'vitest';
 import {boundMapViewport,zoomMapViewport,panMapViewport,readMapView,saveMapView} from './map-viewport';
 import type {VisitorMap} from './visitor-map';

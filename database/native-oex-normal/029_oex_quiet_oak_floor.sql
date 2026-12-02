@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Preserve migration018 and existing resource rows. The fixed Spec catalogue
 -- also registers Quiet Oak v1; version, role and immutable-row guards stay intact.
 ALTER TABLE studio_floor_resources DROP CONSTRAINT studio_floor_resources_pack_id_check;

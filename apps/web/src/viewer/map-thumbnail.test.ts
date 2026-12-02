@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {createMapThumbnailPreview,createMapThumbnailRoster,imageMapThumbnail,mapThumbnailItems,MAP_THUMBNAIL_RESERVE_BYTES,MAP_THUMBNAIL_ROSTER_LIMIT,mapThumbnailRosterReserve} from './map-thumbnail';
 

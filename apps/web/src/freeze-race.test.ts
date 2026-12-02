@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {offlineOperation,saveOfflineAuthority,listFreezeRecords,addFreezeRecord,type OfflineAuthority,type FreezeRecord} from './freeze-cache';
 import {prepareOfflineProfile,stageFreezeRecord} from './OfflineExhibition';

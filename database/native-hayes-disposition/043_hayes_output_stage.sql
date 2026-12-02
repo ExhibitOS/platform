@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Inert selected catalog: a reservation is not a worker-drain proof,
 -- disposition, approval, or authority to release native custody.
 CREATE TABLE hayes_output_stages (

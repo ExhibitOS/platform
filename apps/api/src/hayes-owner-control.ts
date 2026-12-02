@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {parseHayesOperationBinding,type HayesOperationBinding} from './hayes-operation-binding.ts';
 
 // This codec owns no authentication, DB claim, worker or drain authority. The

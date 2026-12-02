@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {
   FOOTSTEP_FAMILIES, FOOTSTEP_RESOURCE_NAMESPACE, FOOTSTEP_SAMPLES, footstepResourcesFor,
   type FootstepFamily,

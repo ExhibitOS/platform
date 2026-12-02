@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {FileBlobStore,sha256} from '@exhibitos/storage';
 import {Auth,ApiError} from './auth.ts';
 import {revalidateHayesOriginalAttempt} from './hayes-original-attempt.ts';

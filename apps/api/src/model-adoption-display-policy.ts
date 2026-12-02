@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 import {artworkDisplayPolicy,DISPLAY_POLICY_NAMESPACE,LOD_NAMESPACE,type ApprovedDemoDisplayPolicy} from '@exhibitos/studio-contract';
 import {ApiError} from './api-error.ts';

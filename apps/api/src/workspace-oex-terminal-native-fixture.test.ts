@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
 import {validateExhibition,validateLifecycle} from '@exhibitos/spec';import {WORKSPACE_MATERIAL_NAMESPACE,validateWorkspaceMaterialBindings,type WorkspaceMaterialBindings} from '@exhibitos/spec/workspace-material';
 import {expect,it} from 'vitest';import {etag,type Draft} from './studio.ts';import {prepareWorkspaceOexTerminalProof,readWorkspaceOexTerminalProof} from './workspace-oex-terminal-proof.ts';import {validateWorkspaceMaterialPng} from './workspace-material-png.ts';

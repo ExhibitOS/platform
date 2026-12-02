@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Build-only export from the pinned Node binary, with no network/custom roots.
 import {rootCertificates} from 'node:tls';
 import {X509Certificate,createHash} from 'node:crypto';

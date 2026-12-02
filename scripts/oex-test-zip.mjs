@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Independent test-only ZIP writer; deliberately permits invalid names/duplicates.
 import { inflateRawSync, deflateRawSync } from "node:zlib";
 const crc32 = bytes => {

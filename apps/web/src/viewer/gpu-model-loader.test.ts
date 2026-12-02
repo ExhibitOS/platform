@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {beforeEach,expect,test,vi} from 'vitest';
 import * as three from 'three';
 import {AssetReleaseUnconfirmedError} from './loading';

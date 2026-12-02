@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {parseNativeOexSaveObserved} from './native-oex-save-observed.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';

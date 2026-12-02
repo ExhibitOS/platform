@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- A required compact display is separate from optional 022 texture derivation.
 ALTER TABLE import_jobs ADD COLUMN model_preparation jsonb;
 ALTER TABLE import_jobs DROP CONSTRAINT import_prepared_shape;

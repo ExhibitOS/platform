@@ -1,5 +1,5 @@
 /* global AudioWorkletProcessor, registerProcessor */
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Original mono capture processor. It emits no microphone audio to speakers.
 class VoicePcmCapture extends AudioWorkletProcessor {
   process(inputs) {

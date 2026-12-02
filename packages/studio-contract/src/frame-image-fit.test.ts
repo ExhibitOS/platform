@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {it,expect} from 'vitest';
 import {workspaceFitGeometry} from '@exhibitos/spec/workspace-fit-models';
 import {validateWorkspaceFurnishings as validateSpec} from '@exhibitos/spec/workspace-furnishing';

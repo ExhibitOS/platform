@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,it,vi} from 'vitest';
 import {produceArtworkThumbnail,produceFurnishingThumbnail} from './native-artwork-thumbnail';
 import {FURNISHING_THUMBNAIL_RECIPE,FURNISHING_THUMBNAIL_TOOL,type FurnishingThumbnailRequest} from './native-catalog-protocol';

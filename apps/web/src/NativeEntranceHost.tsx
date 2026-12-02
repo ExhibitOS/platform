@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {ENTRANCE_NAMESPACE,entranceFor,spaceStillFor} from '@exhibitos/studio-contract';
 import {EntranceCover} from './EntranceCover';

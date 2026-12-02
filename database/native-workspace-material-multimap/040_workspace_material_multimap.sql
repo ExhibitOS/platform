@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Separate opt-in supplement. Preserve immutable 033/035; only an explicitly
 -- qualified fresh catalog admits normal and roughness alongside color.
 DO $$

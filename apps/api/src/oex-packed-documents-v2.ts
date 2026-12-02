@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash} from 'node:crypto';
 import {footstepResourcesFor,packageCompleteAssetManifest,packageFloorResourceManifest,packageFurnishingNoticeManifest,packageSurfaceMaterialManifest,revisionHash,spaceStillFor,validateExhibition,type Exhibition,type OexBoundedFileManifest,type OexMaterialCatalogueManifest,type OexWorkspaceMaterialManifest} from '@exhibitos/spec';
 import {WORKSPACE_MATERIAL_NAMESPACE,type WorkspaceMaterialBindings} from '@exhibitos/spec/workspace-material';

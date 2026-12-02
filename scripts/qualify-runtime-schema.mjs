@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Operator prerequisite: independent disposable cluster, never the source DB.
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';

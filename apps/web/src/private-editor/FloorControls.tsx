@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useEffect,useState} from 'react';
 import type {Exhibition} from '@exhibitos/spec';
 import {applyFloorPreset,createFloorPreset,floorFor,floorTexturePack,FLOOR_NAMESPACE,type FloorPreset,type StudioFloors} from '@exhibitos/studio-contract';

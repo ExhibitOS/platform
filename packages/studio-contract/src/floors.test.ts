@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,it,expect} from 'vitest';
 import {FLOOR_NAMESPACE as N,validateStudioFloors,floorFor,remapStudioFloors,floorMaterial,floorPresetDefaults,type FloorBinding,type StudioFloors} from './floors.js';
 const room='11111111-1111-4111-8111-111111111111',surface='22222222-2222-4222-8222-222222222222',media='33333333-3333-4333-8333-333333333333';

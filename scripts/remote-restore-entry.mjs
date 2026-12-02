@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Fixed, network-none maintenance entry: proves an isolated database copy only.
 // It never installs, activates, migrates or reconnects a running service.
 import {constants} from 'node:fs';

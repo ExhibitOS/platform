@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {checkedFrame} from '../apps/web/src/native-viewport-protocol';
 import {nativeBenchInspectorCandidate} from '../apps/web/src/native-bench-inspector';
 import {catalogBinding} from '../apps/web/src/native-catalog-protocol';

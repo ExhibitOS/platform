@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {OpeningVoice} from './opening-rtc';
 function fixture(){let mediaCalls=0,created=0,closed=0,audios=0,stopped=0,ice=0;const sends:unknown[]=[];const track={kind:'audio',stop:()=>{stopped++;}} as unknown as MediaStreamTrack;const stream={getTracks:()=>[track],getAudioTracks:()=>[track]} as unknown as MediaStream;let finish:(s:MediaStream)=>void=()=>{};let pending=false;const peers:RTCPeerConnection[]=[];

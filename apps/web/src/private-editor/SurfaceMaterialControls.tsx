@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useEffect,useMemo,useState} from 'react';
 import type {Exhibition} from '@exhibitos/spec';
 import {materialFor,isPbrMaterial,surfaceTextureFor,surfaceTextureDefaults,type SurfaceTexturePackId,floorFor,floorMaterial,FLOOR_NAMESPACE,MATERIAL_NAMESPACE,type StudioFloors,type StudioMaterials} from '@exhibitos/studio-contract';

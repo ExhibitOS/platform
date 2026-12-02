@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {fstatSync,lstatSync,realpathSync} from 'node:fs';
 import {basename,isAbsolute} from 'node:path';
 import {closeNativeOwnerDescriptor} from './native-owner-channel.mjs';

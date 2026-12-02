@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export function isDemoDecorationSession(): boolean {
   return document.querySelector<HTMLMetaElement>('meta[name="exhibitos-demo-decoration"]')?.content === 'session-v1';
 }

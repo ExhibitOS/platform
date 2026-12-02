@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {LIGHT_DETAILS_NAMESPACE,WORKSPACE_FURNISHING_NAMESPACE,lightDetailsFor,resolveTrackSpotAiming,validateFurnishings,validateStudioLightDetails,type WorkspaceFurnishings} from '@exhibitos/studio-contract';
 import {articulatedTrackSpotCandidate,lightId} from '../../../packages/studio-contract/test-fixtures/articulated-track-spot.js';

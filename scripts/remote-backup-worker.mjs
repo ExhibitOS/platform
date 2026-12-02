@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Private operator adapter. No raw connection URL, environment, executable or
 // quiesced flag is accepted from stdin. A pinned native executor supplies the
 // source/isolated destination capability; the standalone CLI fails closed.

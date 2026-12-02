@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export const GPU_CANDIDATE_PREVIEW_CAPABILITY='gpu-candidate-preview-v1' as const;
 export const GPU_CANDIDATE_PREVIEW_PROFILE='embedded-model-basecolor-uastc-512-mips-v1' as const;
 export interface GpuCandidatePreviewOwner {

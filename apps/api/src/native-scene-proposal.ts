@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {addRoomSupplementalCeilingFill,TEMPLATE_NAMESPACE,INSTALLATION_NAMESPACE,LIGHT_DETAILS_NAMESPACE,installationFor,lightDetailsFor,roomBaseLightRange,setLightDetails,type InstallationPedestal,type StudioInstallation,
  type ExhibitionLight,type LightDetails} from '@exhibitos/studio-contract';

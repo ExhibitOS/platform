@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {AssetPeakBudget} from '../viewer/loading';
 /** Release only after a failure before decode or an observed clean decode cleanup. */
 export class OwnerArtworkHold {

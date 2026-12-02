@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash} from 'node:crypto';
 import {fstat,read,write,close} from 'node:fs';
 import {open,mkdtemp,unlink,rmdir,lstat,statfs,realpath} from 'node:fs/promises';

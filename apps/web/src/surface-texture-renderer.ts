@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type * as Three from 'three';
 import type {Exhibition} from '@exhibitos/spec';
 import {requiredSurfaceTexturePacks,SURFACE_TEXTURE_FILES,surfaceTexturePack,surfaceTextureFor,wallFinishesFor,architecturalWallBoxes,type SurfaceTextureBinding} from '@exhibitos/studio-contract';

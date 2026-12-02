@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,expect,it} from 'vitest';
 import {PublicationByteStage,stageReadinessBytes,withReadinessStage,type ReadinessStage} from './publication-byte-stage.ts';
 import {mkdtemp,realpath,readdir,rm,symlink,chmod} from 'node:fs/promises';

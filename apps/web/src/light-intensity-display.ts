@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 const ordinaryIntensity=new Intl.NumberFormat('en-US',{useGrouping:false,maximumSignificantDigits:4});
 
 /** Presentation only. Never use this text to replace a stored intensity. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import type {WORKSPACE_MATERIAL_NAMESPACE as WorkspaceMaterialNamespace, WorkspaceMaterialBindings} from '@exhibitos/spec/workspace-material';
 import {EXPERIENCE_NAMESPACE, experienceFor, experienceFootstepFor} from './experience.js';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import * as three from 'three';
 import {ARCHITECTURAL_FINISH_NAMESPACE,applyArchitecturalFinishCommand,applyFurnishingWalkingCollisionOverride,wallFinishesFor,validateWorkspaceFurnishings} from '@exhibitos/studio-contract';

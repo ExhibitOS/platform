@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export const LOD_NAMESPACE="org.exhibitos.viewer/lod";
 export interface LodVariant {assetId:string;detail:"coarse"|"full";triangles?:number;textureSize?:number}
 export const NEAR_TEXTURE_PAIR_PROFILE="exhibitos-near-texture-pair-v1";

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {TEMPLATE_NAMESPACE,DAYLIGHT_NAMESPACE,MATERIAL_NAMESPACE,PRESENTATION_NAMESPACE,validateArchitecture,type TemplateProvenance} from '@exhibitos/studio-contract';
 import {newDraft} from '../drafts/example';

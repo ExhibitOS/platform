@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {validateArtwork,type Artwork} from '@exhibitos/spec';
 import {ARTWORK_THUMBNAIL_NAMESPACE,artworkThumbnailFor,DISPLAY_POLICY_NAMESPACE,LOD_NAMESPACE,validateArtworkDetails,validateArtworkDisplayPolicy,validateArtworkThumbnail,validateViewerLod} from '@exhibitos/studio-contract';
 import type {ProductImageReceipt} from './product-image-intent.ts';

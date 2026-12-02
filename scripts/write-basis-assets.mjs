@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const pins=JSON.parse(await readFile(new URL('../vendor/notices/basis-provenance.json',import.meta.url),'utf8'));

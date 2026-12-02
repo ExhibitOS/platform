@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {copyFile,mkdir,readFile,lstat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const source=new URL('../apps/web/dist-budget-analysis/viewer-budget-geometry.mjs',import.meta.url);

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 # Test-only inherited descriptor launcher. It grants no owner authority.
 import fcntl,json,os,select,subprocess,sys,time
 node,source,input_path,output_path=sys.argv[1:5]

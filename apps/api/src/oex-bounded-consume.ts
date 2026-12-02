@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash} from 'node:crypto';
 import {FileBlobStore} from '@exhibitos/storage';
 import {spaceStillFor,revisionHash,packageFloorResourceManifest,packageSurfaceMaterialManifest,footstepResourcesFor,type Exhibition,type OexBoundedFileManifest,type OexMaterialCatalogueManifest,type OexWorkspaceMaterialManifest} from '@exhibitos/spec';

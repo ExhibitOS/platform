@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Preserve AJV context property Gets in order, including getters and proxies.
 // Unused property values are discarded only after their observable Get.
 import {Linter} from 'eslint';

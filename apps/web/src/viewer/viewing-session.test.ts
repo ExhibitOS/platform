@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test,vi} from 'vitest';
 import {createViewingSession,type PreparedViewingStop,type ViewingState} from './viewing-session';
 const stops=[{placementId:'a',viewpointId:'va'},{placementId:'b',viewpointId:'vb'},{placementId:'c',viewpointId:'vc'}];

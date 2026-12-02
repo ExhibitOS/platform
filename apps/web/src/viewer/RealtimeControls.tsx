@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {RealtimeState} from './realtime';
 export function RealtimeControls({state,offline,join,leave,retry}:{state:RealtimeState|null;offline:boolean;join:()=>void;leave:()=>void;retry:()=>void}) {
  const busy=state?.status==='connecting'||state?.status==='reconnecting',joined=state?.status==='joined';

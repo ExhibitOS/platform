@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { test, vi, expect } from "vitest";
 import assert from "node:assert/strict";
 import { distanceGain, StrideClock, verifyPcmWav, ExhibitionAudio } from "./audio.ts";

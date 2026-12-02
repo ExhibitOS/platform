@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {UserAssetCatalogueEntry} from './user-asset-catalogue.js';
 export const TRACK_SPOT_FIXED64_CATALOGUE:UserAssetCatalogueEntry={
   "id": "museum-track-spot-fixed-64p1",

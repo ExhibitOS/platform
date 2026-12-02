@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {boundedMippedKtx2} from './bounded-mipped-ktx2.js';
 /** Closed embedded opaque UASTC/sRGB profile. Structural validation is not a transcoding or visual-quality proof. */
 export function boundedKtx2(bytes: Uint8Array) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFileSync} from 'node:fs';
 import {fixtureURL,type Exhibition} from '@exhibitos/spec';
 import {BENCH_NAMESPACE,applyFurnishingCommand,benchesFor,furnishingsFor,type FurnishingCommand} from '@exhibitos/studio-contract';

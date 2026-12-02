@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Separate opt-in catalog; ordinary reopen must never apply it implicitly.
 -- The stage row is committed before writing the derived object, so interrupted
 -- workers leave durable, owner-bound evidence for retry or cancellation.

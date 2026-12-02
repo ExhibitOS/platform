@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {ModelPreparationWriter} from './model-preparation-import.ts';
 import {ApiError} from './api-error.ts';
 import {freshImageIntent,type FreshImageIntent} from './fresh-image-intent.ts';

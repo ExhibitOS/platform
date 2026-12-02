@@ -5,7 +5,7 @@ import {CURRENT_IMAGE_THUMBNAIL_MIGRATION,CURRENT_IMAGE_THUMBNAIL_SHA256,verifyC
 import {assertExactGpuModelPreparationCatalog} from './native-oex-normal-catalog.mjs';
 import {WORKSPACE_FURNISHING_THUMBNAIL_MIGRATION,WORKSPACE_FURNISHING_THUMBNAIL_SHA256,verifyWorkspaceFurnishingThumbnailMigration,assertExactWorkspaceFurnishingThumbnailCatalog} from './native-oex-normal-catalog.mjs';
 import {INFO_STAND_PREPARATION_MIGRATION,INFO_STAND_PREPARATION_SHA256,verifyInfoStandPreparationMigration,assertExactInfoStandPreparationCatalog,LARGE_MODEL_MIGRATION,LARGE_MODEL_SHA256,verifyLargeModelMigration,assertExactLargeModelCatalog,FRESH_IMAGE_MIGRATION,FRESH_IMAGE_SHA256,verifyFreshImageMigration,assertExactFreshImageCatalog,MODEL_PREPARATION_MIGRATION,MODEL_PREPARATION_SHA256,verifyModelPreparationMigration,assertExactModelPreparationCatalog} from './native-oex-normal-catalog.mjs';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Called only inside openLocalWorkspace's transaction, before owner/session
 // writes. The caller must supply the authenticated inherited owner channel.
 import {HAYES_RELEASE_MIGRATION,HAYES_RELEASE_SHA256,verifyHayesReleaseMigration,assertExactHayesReleaseCatalog} from './native-oex-normal-catalog.mjs';

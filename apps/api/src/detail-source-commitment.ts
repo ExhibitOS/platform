@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash,randomBytes} from 'node:crypto';
 import {freezeCanonical} from '@exhibitos/studio-contract';
 

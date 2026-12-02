@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {randomUUID} from 'node:crypto';
 import {sha256} from '@exhibitos/storage';
 import {architecturalSolids,pairedWallRevealFinish,PAIRED_WALL_STRUCTURE_NAMESPACE,PAIRED_WALL_STRUCTURE_PROFILE,validateArchitecturalFinishes,wallFinishesFor} from '@exhibitos/studio-contract';

@@ -1,6 +1,6 @@
 import type {BlobStore} from '@exhibitos/storage';
 import {furnishingResourcePairSource} from './furnishings.ts';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {lstat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';

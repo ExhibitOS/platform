@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {textureCRC} from './embedded-texture-fixture.mjs';
 const signature=Buffer.from([137,80,78,71,13,10,26,10]);
 const remove=new Set(['tEXt','zTXt','iTXt','eXIf','pHYs','oFFs']);

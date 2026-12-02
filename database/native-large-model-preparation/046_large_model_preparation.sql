@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- The enlarged encoded limit belongs only to new source-only v2 GLB jobs.
 ALTER TABLE import_jobs DROP CONSTRAINT import_jobs_expected_bytes_check;
 ALTER TABLE import_jobs ADD CONSTRAINT import_jobs_expected_bytes_check CHECK (

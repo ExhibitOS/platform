@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Add the exact registered-material archive version without rewriting any
 -- existing job/provenance identity or prior migration bytes.
 ALTER TABLE oex_import_jobs DROP CONSTRAINT oex_import_jobs_bounded_profile_check;

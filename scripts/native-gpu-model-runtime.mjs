@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {mkdir,lstat,realpath,readdir} from 'node:fs/promises';
 import {basename,dirname,join,resolve} from 'node:path';
 import {assertIssuedFurnishingWriterLease} from './native-workspace-furnishing-admission.mjs';

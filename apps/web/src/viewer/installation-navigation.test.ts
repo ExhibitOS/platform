@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {FURNISHING_WALKING_COLLISION_NAMESPACE as COLLISION,applyBenchCommand,INSTALLATION_NAMESPACE as N,WORKSPACE_FURNISHING_NAMESPACE,type BenchCommand,type WorkspaceFurnishings} from '@exhibitos/studio-contract';
 import {newDraft} from '../drafts/example';

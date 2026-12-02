@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {qualifiedDetailImageProfile,type DetailImageProjection,type QualifiedDetailImage} from './detail-image-attempt';
 
 /** Exact, loader-attested projection; these values are not a source grant. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,test,vi} from 'vitest';
 import * as Three from 'three';
 import type {OrbitControls} from 'three/addons/controls/OrbitControls.js';

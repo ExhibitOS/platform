@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Check raw keys before JSON.parse can discard duplicates. Bounds apply before
 // walking the document, including to documents with deeply nested empty arrays.
 export function parseStaticJson(bytes, limit = 1048576) {

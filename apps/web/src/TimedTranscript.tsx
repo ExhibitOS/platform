@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type { TimedTranscript as Transcript } from '@exhibitos/studio-contract';
 import type { VoicePlayback } from './viewer/audio';
 export function TimedTranscript({transcript,assetId,playback}:{transcript:Transcript;assetId:string;playback:VoicePlayback|null}) {

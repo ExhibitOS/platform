@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Framing and authentication only. A valid frame does not by itself prove that
 // the native lifecycle transition was persisted or the writer lock is held.
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';

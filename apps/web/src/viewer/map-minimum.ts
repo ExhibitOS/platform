@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Borrow the existing scheduler's minimum. Pins prevent eviction only; they
  * never reserve extra bytes or bypass the scheduler's admission checks.
  * Release lets the shared scheduler restore ordinary queue priority.

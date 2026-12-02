@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from "react";
 interface Recording { stream: MediaStream; context: AudioContext; source: MediaStreamAudioSourceNode; node: AudioWorkletNode; silent: GainNode; chunks: Float32Array[]; samples: number; timer: ReturnType<typeof setTimeout> }
 export function encodeVoiceWav(chunks: readonly Float32Array[], samples: number, rate: number) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export interface DetailRuntimeProfile {renderer:string;platform:string;browserBrand:string;browserVersion:string;samples:number;alpha:boolean;depth:boolean;antialias:boolean;preserveDrawingBuffer:boolean}
 type ClientHints={platform:string;getHighEntropyValues(hints:string[]):Promise<{fullVersionList?:Array<{brand:string;version:string}>}>};
 /** Local applicability only; this does not attest device identity or grant rights. */

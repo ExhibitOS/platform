@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {publicationTime} from './publication-time';
 const at=(value:unknown,timeZone:string)=>publicationTime(value,{locale:'en-GB',timeZone});

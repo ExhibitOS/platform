@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 import {decode} from './imports.ts';
 import {qualifyDemoDisplay,qualifyDemoDisplayAsset} from './demo-display-policy.ts';

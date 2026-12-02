@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Real HTTP + independent PG pools. Fixture creation/migrations are owned by
 // the existing admission-controlled integration harness, never production data.
 import assert from 'node:assert/strict';

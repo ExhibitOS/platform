@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {ViewingOrbit} from '@exhibitos/studio-contract';
 export interface SculptureOrbitState {placementId:string;yaw:number;holding?:-1|1;reducedMotion:boolean;available:boolean;canLeft:boolean;canRight:boolean;message:string}
 export interface SculptureOrbitActions {step(direction:-1|1):void;press(direction:-1|1,pointerId:number):void;release(pointerId:number,activate:boolean):void;stop():void}

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Local synthetic browser proof. It is not real-device or human listening evidence.
 import assert from 'node:assert/strict';
 import {readFile,writeFile,lstat,mkdir} from 'node:fs/promises';

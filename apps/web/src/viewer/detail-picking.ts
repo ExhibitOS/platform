@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {Mesh,type Intersection,type Object3D} from 'three';
 
 // Only the trusted furnishing mount registers a case; GLTF extras cannot opt in.

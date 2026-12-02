@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 import {freezeCanonical} from '@exhibitos/studio-contract';
 import {catalogBinding} from './native-catalog-protocol';

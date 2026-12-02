@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {DetailView} from './detail-gesture';
 export interface ImageViewport {width:number;height:number;imageWidth:number;imageHeight:number;pixelRatio:number}
 export function containedImageSize(v:Pick<ImageViewport,'width'|'height'|'imageWidth'|'imageHeight'>){

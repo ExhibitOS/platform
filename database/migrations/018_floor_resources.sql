@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-or-later
+-- SPDX-License-Identifier: Apache-2.0
 -- Actual uploaded OEX floor resources are retained independently from artwork,
 -- WAV media and cover images. Fixed catalogue semantics are checked before SQL.
 CREATE TABLE studio_floor_resources (

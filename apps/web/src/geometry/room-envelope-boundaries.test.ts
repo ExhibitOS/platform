@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {setLightAttachment,lightAttachmentsFor,validateLightAttachments,LIGHT_ATTACHMENT_NAMESPACE,setLightDetails,resizeRoomEnvelope} from '@exhibitos/studio-contract';
 import {newDraft} from '../drafts/example';

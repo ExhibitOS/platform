@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 # Test-only launcher: real inherited high FDs, no private owner authority.
 import fcntl,json,os,select,subprocess,sys,time
 node,source,path=sys.argv[1:4]

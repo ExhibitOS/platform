@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Requires a fresh, explicitly owned synthetic native PostgreSQL database.
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';

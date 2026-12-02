@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Original deterministic synthetic geometry/pixels, independent of Capture.
 import { deflateSync } from "node:zlib";
 function crc32(bytes) {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** v1: caller supplies an independently verified public index and file inventory. */
 export const STATIC_CACHE_POLICY_VERSION='exhibitos-static-cache-v1';
 export function staticCacheHeaders(index,files){

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {sha256,type BlobStore} from '@exhibitos/storage';
 import {EXPERIENCE_NAMESPACE,experienceFor,validateViewerExperience} from '@exhibitos/studio-contract';

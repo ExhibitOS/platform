@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import type {ResolvedViewerBudgetPolicy,ViewerBudgetLimits,ViewerBudgetProfile,ViewerBudgetUsage} from './viewer-budget-policy.js';
 /** Server supplies bytes only after ownership, display rights and exact source

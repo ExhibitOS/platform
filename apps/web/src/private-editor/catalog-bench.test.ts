@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,expect,it} from 'vitest';
 import {availableCatalogBench,BENCH_CATALOG,BENCH_CATALOG_PATH,BENCH_NOTICE_PATH} from './catalog-bench';
 import {REFINED_BENCH} from '@exhibitos/studio-contract';

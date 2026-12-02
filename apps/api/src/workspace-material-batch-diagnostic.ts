@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {randomUUID} from 'node:crypto';
 export type MaterialBatchPhase='prepare'|'header'|'policy'|'write'|'fence'|'complete';
 export type MaterialBatchCategory='complete'|'timeout'|'query-cancelled'|'lock-unavailable'|'abort'|'policy'|'fence'|'transport'|'internal';

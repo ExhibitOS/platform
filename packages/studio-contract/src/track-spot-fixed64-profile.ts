@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {WallwasherMountHeadProfile} from './wallwasher-mount-head.js';
 /** Source3cbe is REST0. Only this checked static pitch is admitted, not travel.
  * Producer clearance evidence excludes the existing bearing/housing interface
