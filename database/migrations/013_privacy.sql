@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 CREATE TABLE privacy_policies (tenant_id uuid PRIMARY KEY REFERENCES tenants(id), analytics_enabled boolean NOT NULL DEFAULT false, analytics_days integer NOT NULL CHECK(analytics_days BETWEEN 1 AND 3650), raw_days integer CHECK(raw_days BETWEEN 1 AND 3650), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE privacy_consents (tenant_id uuid NOT NULL REFERENCES tenants(id),user_id uuid NOT NULL,analytics boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(tenant_id,user_id));
 CREATE TABLE privacy_aggregates (tenant_id uuid NOT NULL,publication_id uuid NOT NULL REFERENCES studio_publications(id),day date NOT NULL,metric text NOT NULL CHECK(metric IN ('visit','session','exhibition-dwell','artwork-dwell','room-visit','completed')),resource_id uuid NOT NULL,count bigint NOT NULL CHECK(count BETWEEN 1 AND 1000000000),duration_seconds bigint NOT NULL DEFAULT 0 CHECK(duration_seconds>=0),expires_at timestamptz NOT NULL,PRIMARY KEY(publication_id,day,metric,resource_id));

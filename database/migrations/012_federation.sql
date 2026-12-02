@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Discovery contains operator-opted-in public metadata only, never asset bytes.
 CREATE TABLE federation_identity_state (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),

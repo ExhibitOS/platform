@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Add only the existing approved-PNG thumbnail job representation. Original
 -- import/model/JPEG branches and their migration bytes remain unchanged.
 ALTER TABLE import_jobs DROP CONSTRAINT import_prepared_shape;

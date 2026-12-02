@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Optional native catalog. An unresolved owner is durable evidence, not a
 -- lease timeout. No cleanup or settlement authority is conferred here.
 CREATE TABLE hayes_original_attempts (

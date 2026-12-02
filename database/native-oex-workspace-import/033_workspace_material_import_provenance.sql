@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Candidate for an explicitly qualified draft.12 selected import. It does not
 -- itself admit that format or alter the legacy 9/10 owner protocol.
 -- The owned importer writes one typed entry from its validated packed manifest

@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- A selected import may bind only its own newly-created exhibition. The API
 -- issues the authority inside the already-fenced attachment transaction.
 ALTER TABLE local_workspaces ADD CONSTRAINT local_workspaces_identity_unique

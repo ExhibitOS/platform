@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Separate opt-in supplement; never apply during ordinary workspace reopen.
 CREATE TABLE workspace_furnishing_intakes (
  workspace_id uuid NOT NULL, tenant_id uuid NOT NULL, user_id uuid NOT NULL,

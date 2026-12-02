@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Supplemental candidate for a qualified personal workspace only. The owner
 -- bootstrap must opt in explicitly; legacy schemas and migrations stay intact.
 CREATE UNIQUE INDEX local_workspaces_owner_scope ON local_workspaces(id,tenant_id,user_id);

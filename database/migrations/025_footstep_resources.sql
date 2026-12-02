@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Preserve exact imported, registered audio resources across reopen and backup.
 CREATE TABLE studio_footstep_resources (
  tenant_id uuid NOT NULL, exhibition_id uuid NOT NULL,

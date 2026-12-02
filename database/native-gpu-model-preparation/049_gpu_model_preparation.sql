@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Optional ordinary GPU derivative family. Existing compact jobs are unchanged.
 ALTER TABLE import_jobs ADD COLUMN gpu_preparation jsonb;
 ALTER TABLE import_jobs ADD CONSTRAINT import_gpu_preparation_shape CHECK (

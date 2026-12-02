@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- No deletion API: immutable approved bytes/rights plus reversible current availability.
 CREATE TABLE studio_audio (
  tenant_id uuid NOT NULL, exhibition_id uuid NOT NULL, id uuid NOT NULL,

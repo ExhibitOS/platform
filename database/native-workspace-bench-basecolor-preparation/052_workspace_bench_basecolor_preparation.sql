@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Add bench preparation to the combined 050/051 catalog and retain the 041 frame pins.
 ALTER TABLE workspace_frame_preparations
  ADD COLUMN producing_manifest_sha256 text,

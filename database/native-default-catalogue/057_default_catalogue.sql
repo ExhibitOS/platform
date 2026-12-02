@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- This supplement is provisioned with a catalogue-capable local runtime.
 CREATE TABLE workspace_default_catalogue_releases (
  workspace_id uuid NOT NULL REFERENCES local_workspaces(id),

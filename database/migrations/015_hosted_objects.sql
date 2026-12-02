@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Render Free has no durable disk. Keep private dynamic objects in the same
 -- transactional database; approved public artwork delivery remains on Pages.
 CREATE TABLE hosted_objects (

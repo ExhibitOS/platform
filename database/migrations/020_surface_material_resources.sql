@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Preserve only selected exact maps/notices across OEX import, reopen and backup.
 CREATE TABLE studio_surface_material_resources (
  tenant_id uuid NOT NULL, exhibition_id uuid NOT NULL,

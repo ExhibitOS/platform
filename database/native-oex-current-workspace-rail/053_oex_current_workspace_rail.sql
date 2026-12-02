@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Applied only by the current workspace rail capability on the pinned native catalog.
 ALTER TABLE oex_import_jobs DROP CONSTRAINT oex_import_jobs_bounded_profile_check;
 ALTER TABLE oex_import_jobs ADD CONSTRAINT oex_import_jobs_bounded_profile_check CHECK (

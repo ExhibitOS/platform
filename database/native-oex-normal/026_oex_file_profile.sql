@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Add bounded OEX profile metadata while preserving existing legacy receipts.
 -- Normal selected operation remains separately gated by an admitted owner.
 ALTER TABLE oex_import_jobs ADD COLUMN archive_profile text;

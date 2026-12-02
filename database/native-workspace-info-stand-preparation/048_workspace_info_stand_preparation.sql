@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Extend the existing durable stage without weakening the three frame pins.
 ALTER TABLE workspace_frame_preparations
  ADD COLUMN producing_manifest_sha256 text,

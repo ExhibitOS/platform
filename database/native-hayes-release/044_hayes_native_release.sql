@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: Apache-2.0
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Selected native catalog only. A row is authenticated completion evidence
 -- supplied by the original live Manager session, never a lock-absence proof.
 CREATE TABLE hayes_native_releases (
