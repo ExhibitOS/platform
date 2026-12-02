@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Sequentially consume only the exact snapshot-derived inventory. No paths or
 // allocation sizes from the network are accepted before the full header matches.
 export const MATERIAL_BATCH_STREAM_HOLD=8388608+65540;

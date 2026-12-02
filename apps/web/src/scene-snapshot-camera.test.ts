@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {newDraft} from './drafts/example';
 import {syntheticArtwork,newPlacement} from './placement/model';

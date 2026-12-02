@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {ARTWORK_THUMBNAIL_NAMESPACE as NS,artworkThumbnailFor,validateArtworkThumbnail,checkArtworkThumbnailPng,checkedArtworkThumbnailView} from './artwork-thumbnail.js';
 const primary='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000002';

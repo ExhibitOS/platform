@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {WorkspaceFurnishingDescriptor} from './workspace-furnishing.js';
 import type {AffinePoint} from './artifact-affine.js';
 

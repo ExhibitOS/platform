@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Synthetic owner/DB/worker: verifies actual caller sequencing, not native
 // ownership, PostgreSQL COMMIT, process drain, or archive authenticity.
 import {EventEmitter} from 'node:events';import {mkdtemp,mkdir,realpath,rm,stat} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect,vi} from 'vitest';
 import {createHash} from 'node:crypto';
 import * as three from 'three';

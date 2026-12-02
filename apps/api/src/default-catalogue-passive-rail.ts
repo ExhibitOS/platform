@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {isWorkspaceFitReceipt,validWorkspaceFurnishingDeclaration,type WorkspaceFurnishingDescriptor} from '@exhibitos/studio-contract';
 import type {DefaultCatalogueItem,DefaultCatalogueFile} from './default-catalogue-update-plan.ts';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {FLOOR_RESOURCE_PACKS,floorResourceNotice,type FloorResourcePack,type FloorMapFile,type FloorMapRole} from '@exhibitos/spec/floor-resources';
 import {floorFor,floorPresetDefaults,validateStudioFloors,type FloorBinding,type StudioFloors} from './floors.js';
 export type {FloorMapRole};

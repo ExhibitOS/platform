@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Isolated test subprocess accepts synthetic credentials only on stdin.
 import { Pool } from "pg";
 import { FileBlobStore } from "../packages/storage/dist/index.js";

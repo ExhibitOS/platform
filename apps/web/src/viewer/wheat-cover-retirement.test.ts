@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {createWheatCoverRetirement,tracksWheatCover} from './wheat-cover-retirement';
 const primary={sha256:'cde67c823c0fed9574d94d4a95facbcc7e3b7782af8424d55fb41c8a53c250b7',bytes:8103573,mime:'image/png'};

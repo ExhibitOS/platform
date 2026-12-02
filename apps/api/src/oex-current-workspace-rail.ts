@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {validateOexManifest,type Exhibition} from '@exhibitos/spec';
 import {WORKSPACE_FURNISHING_NAMESPACE,packageWorkspaceFurnishingManifest} from '@exhibitos/spec/workspace-furnishing';

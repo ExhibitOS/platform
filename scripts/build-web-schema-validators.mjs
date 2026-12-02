@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Compile the exact public schemas at build time; browser code needs no eval.
 import {createRequire} from 'node:module';
 import {readFile,writeFile} from 'node:fs/promises';

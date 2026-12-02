@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 const finite=(values:number[])=>values.every(n=>Number.isFinite(n));
 /** Existing centered XY hole partition, shared by renderer and collision. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {lightKelvinHex,artifactCorners,artifactBounds,IDENTITY_ARTIFACT_POSE} from "@exhibitos/studio-contract";
 import type { Artwork, ArtworkV1, Exhibition } from "@exhibitos/spec";
 export type Placement = Exhibition["placements"][number];

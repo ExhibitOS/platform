@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 """Build a real development OCI with synthetic additive SQL, without loading it.
 
 Caller must budget build cache plus OCI bytes before execution. No service data,

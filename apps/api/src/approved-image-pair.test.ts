@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {qualifyApprovedImagePair} from './approved-lod-pair.ts';
 // Header-only relationship witnesses; strict PNG decoding is a separate worker gate.

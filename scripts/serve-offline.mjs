@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {open} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {verifyFreezeBundle, MAX_FREEZE_BYTES} from '../packages/studio-contract/dist/index.js';

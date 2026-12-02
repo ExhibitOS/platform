@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,it,vi} from 'vitest';
 import {readFile,mkdtemp,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';

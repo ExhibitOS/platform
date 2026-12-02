@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { test, expect } from "vitest";
 import { PRESENTATION_NAMESPACE } from "@exhibitos/studio-contract";
 import { newDraft } from "../drafts/example";

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from "react";
 import type { Exhibition, JsonValue } from "@exhibitos/spec";
 import { EXPERIENCE_NAMESPACE, experienceFor, validateViewerExperience, type ViewerExperience } from "@exhibitos/studio-contract";

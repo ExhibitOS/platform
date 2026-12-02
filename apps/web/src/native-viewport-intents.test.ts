@@ -1,7 +1,7 @@
 import type {ArchitecturalFinishRequest} from './native-architectural-finishes';
 import {whiteCubeSurfaces} from './geometry/model';
 import type {PlaqueInspectorRequest} from './native-plaque-inspector';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,it,vi} from 'vitest';
 import {newDraft} from './drafts/example';
 import {readFile} from 'node:fs/promises';

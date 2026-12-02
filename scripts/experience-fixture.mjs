@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from "node:crypto";
 /** Original deterministic PCM tone; synthesized bytes, no borrowed recording. */
 export function syntheticWav({ rate = 16000, channels = 1, seconds = 2, frequency = 330 } = {}) {

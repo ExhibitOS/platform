@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {AssetPeakBudget,DEVICE_BUDGETS,DESKTOP_NEAR_BUDGET,deviceBudget,materialPlanningCapacity,selectedDeviceBudget} from './loading';
 const mobile={coarsePointer:true,finePointer:false},mib=1024*1024;

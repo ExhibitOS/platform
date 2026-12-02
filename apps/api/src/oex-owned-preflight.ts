@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Fixed child ABI: Manager owns the input, child, timeout and actual reap.
 // This process writes no archive/output files and grants no reservation authority.
 import {closeSync,fstatSync,readSync,writeSync} from 'node:fs';

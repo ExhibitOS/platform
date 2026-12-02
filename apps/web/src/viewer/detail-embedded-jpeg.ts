@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Values supplied from a separately verified detail-only source authority.
  * This descriptor is not an authority, a grant, or a memory qualification. */
 export interface HayesDetailJpegDescriptor {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Fixed maintenance-image entry. Only the native-owned, pinned launch may supply
 // private stdin; this is not a renderer API or a provider-quiescence detector.
 import {constants} from 'node:fs';

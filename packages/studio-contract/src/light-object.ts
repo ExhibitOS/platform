@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {resolveTrackSpotAiming} from './track-spot-aiming-resolver.js';
 import {validateTrackSpotAimBinding,type TrackSpotAimBinding} from './track-spot-aim-binding.js';
 import type {Exhibition} from '@exhibitos/spec';

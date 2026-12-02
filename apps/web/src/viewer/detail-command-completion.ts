@@ -1,5 +1,5 @@
 import type {AssetPeakBudget} from './loading';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** A WebGL2 command fence establishes completion of commands submitted before
  * it, not physical driver memory reclamation. Timeout/context loss rejects and
  * leaves the owning attempt's reservation held. */

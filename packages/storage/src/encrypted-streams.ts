@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Additive POSIX operator primitives. Existing archive/file APIs remain unchanged.
 import {createCipheriv, createDecipheriv, createHash, randomBytes} from 'node:crypto';
 import {constants, type BigIntStats} from 'node:fs';

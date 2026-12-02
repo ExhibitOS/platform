@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {sha256} from '@exhibitos/storage';
 import {freezeCanonical} from '@exhibitos/studio-contract';
 import {allowedRights} from './rights.ts';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,mkdir,writeFile,realpath,rm,symlink} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,dirname} from 'node:path';import {createHash} from 'node:crypto';import {attachStaticMaterialFiles} from './private-agent-renderer.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {applyBenchCommand,applyFurnishingCommand,defaultSeatCamera,furnishingCatalogueEntry,furnishingPoseTransform,presentationFor,type FurnishingPose,type StudioBench} from '@exhibitos/studio-contract';
 import {privateCatalogBench} from './catalog-bench-renderer';

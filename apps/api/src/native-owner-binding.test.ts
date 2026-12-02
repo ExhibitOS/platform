@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {matchesNativeOwnerBinding,nativeOwnerBindingDigest,type NativeOwnerBinding} from './native-owner-binding.ts';
 it('matches the agreed fixed-order v1 synthetic HMAC vector',()=>{

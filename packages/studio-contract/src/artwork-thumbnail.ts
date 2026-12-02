@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Optional, revision-scoped reference to an artwork's prepared small image. */
 export const ARTWORK_THUMBNAIL_NAMESPACE='org.exhibitos.viewer/thumbnail';
 export const MAX_ARTWORK_THUMBNAIL_BYTES=512*1024;

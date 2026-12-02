@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Narrow, immutable Manager-produced reference exhibition. This grants no
 // authority to import, publish or export arbitrary original assets.
 import {createHash} from 'node:crypto';

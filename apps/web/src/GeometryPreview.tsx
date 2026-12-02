@@ -31,7 +31,7 @@ import {readNativeApprovedVariant} from './native-approved-variant-source';
 import {snapshotFurnishings} from './scene-snapshot-furnishings';
 import {inspectionCameraPose} from './scene-snapshot-camera';
 import {installLiveViewerInspection,type LivePose} from './viewer/live-viewer-inspection';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {catalogBenchSource,authenticatedCatalogBenchSource,installPrivateCatalogBench,catalogOtherSources,authenticatedCatalogOtherSources,installCatalogOtherVisuals,FURNISHING_RESERVE_BYTES} from './private-editor/catalog-bench-renderer';
 import "./viewer/input-surface.css";
 import type {ViewingRenderer,ViewingStyle} from './viewer/viewing-session';

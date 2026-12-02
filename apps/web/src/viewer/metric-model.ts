@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type * as THREE from 'three';
 import {validateArtifactPose} from '@exhibitos/studio-contract';
 /** OES is already in metres. Metadata dimensions and historical conversion notes are not a second geometry transform. */

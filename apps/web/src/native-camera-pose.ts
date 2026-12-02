@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export interface NativeCameraPoseFrame {frameToken:string;current():boolean}
 interface Sample extends NativeCameraPoseFrame {appliedToken:string|undefined;available:boolean;position:unknown;target:unknown}
 const token=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:([1-9][0-9]{0,15})$/i;

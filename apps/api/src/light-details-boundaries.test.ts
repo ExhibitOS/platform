@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {ensureOrdinaryRoomBaseLight,ensureRoomBaseLight,ROOM_CEILING_FILL_DEFAULT_PROFILE,LIGHT_DETAILS_NAMESPACE as N,lightDetailsFor,resizeRoomEnvelope,setLightDetails,validateStudioLightDetails} from '@exhibitos/studio-contract';
 import {newDraft} from '../../web/src/drafts/example.ts';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {checkedGpuCandidatePreviewRequest,gpuCandidatePreviewOwnerMatches,gpuCandidatePreviewCapabilityReply,gpuCandidatePreviewBeginReply,gpuCandidatePreviewCancelReply,gpuCandidatePreviewEnded,type GpuCandidatePreviewBegin,type GpuCandidatePreviewCancel} from './gpu-candidate-preview-wire';
 const id=(n:number)=>`00000000-0000-4000-8000-${n.toString().padStart(12,'0')}`;

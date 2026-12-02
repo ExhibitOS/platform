@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Pure OEX decoder preflight for the exact fresh package builder used by HTTP qualification.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';

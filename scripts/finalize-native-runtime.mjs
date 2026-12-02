@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Prepare a release manifest only after independent review of the exact input.
 // Signing and admission remain the owning application's responsibility.
 import {spawn} from 'node:child_process';

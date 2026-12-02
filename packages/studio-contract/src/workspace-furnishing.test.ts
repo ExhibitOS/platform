@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {validWorkspaceFurnishingDeclaration} from './workspace-furnishing.ts';
 const base={requestId:'10000000-0000-4000-8000-000000000001',kind:'pedestal',name:'Synthetic plinth',rights:{},provenance:'Synthetic',model:{mime:'model/gltf-binary',bytes:100,sha256:'a'.repeat(64)}};

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Generated public-only projection of the existing Docs-owned selected-file manifest.
 // No new approval registry: update only from a newly reviewed immutable source manifest.
 export const APPROVED_DEMO_SOURCE_MANIFEST_SHA256="125fb6a6bdd0eac92bd560ec65fd34adf1a9f17cb0804538bdde20c180b93e27";

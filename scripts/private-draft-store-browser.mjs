@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Focused real IndexedDB proof; temporary bundle and browser profile are isolated.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {UserAssetCatalogueEntry} from './user-asset-catalogue.js';
 // Approved v5 original, default bundle 1.10. Geometry is measured from its
 // reimport in metres and converted from Blender Z-up to glTF +Y-up (x,z,-y).

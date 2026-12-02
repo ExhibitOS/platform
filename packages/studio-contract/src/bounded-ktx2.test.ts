@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {boundedKtx2,embeddedBasisPairs,embeddedMippedBasisPairs} from './bounded-ktx2.js';
 import {boundedMippedKtx2} from './bounded-mipped-ktx2.js';

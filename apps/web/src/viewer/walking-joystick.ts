@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export interface JoystickActions {
  resumeInput?:()=>boolean;
  move:(id:number,right:number,forward:number)=>void;

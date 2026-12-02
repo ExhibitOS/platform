@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from "react";
 
 /** Follow live system settings until a visitor explicitly chooses a preference. */

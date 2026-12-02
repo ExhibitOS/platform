@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {ReactNode,Ref} from 'react';
 import type {ResolvedEntranceDesign} from '@exhibitos/studio-contract';
 export type {ResolvedEntranceDesign} from '@exhibitos/studio-contract';

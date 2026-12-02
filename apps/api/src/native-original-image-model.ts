@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // PRIVATE QUALIFICATION CANDIDATE ONLY: exact measured Wheat file and owner.
 import type {NativeDetailContext} from './native-detail-context.ts';
 import type {Session} from './auth.ts';

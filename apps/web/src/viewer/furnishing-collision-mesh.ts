@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type * as Three from 'three';
 
 export const FURNISHING_COLLISION_MESH_LIMITS=Object.freeze({

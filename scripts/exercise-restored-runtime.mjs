@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Trusted operator inside an isolated immutable runtime image; never an update permit.
 import fs from 'node:fs/promises';
 import {constants} from 'node:fs';

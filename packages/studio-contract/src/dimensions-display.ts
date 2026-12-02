@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** DISPLAY ONLY. Inputs are stored metres; no artwork, placement or export is changed. */
 export type DimensionDisplayUnit = 'cm' | 'mm' | 'm';
 export interface DimensionDisplayOptions { unit?: DimensionDisplayUnit; precisionMeters?: number }

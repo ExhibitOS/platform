@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type { WebGLRenderer } from 'three';
 /** Transcoding runs only in the fixed same-origin worker with its own narrow CSP.
  * Optional setup-retirement acknowledgement runs only after failed initialization

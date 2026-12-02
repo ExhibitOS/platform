@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export type ViewerMetric='visit'|'session'|'exhibition-dwell'|'artwork-dwell'|'room-visit'|'completed';
 export interface ViewerAnalyticsEvent {consent:true;metric:ViewerMetric;resourceId?:string;durationSeconds?:number}
 export interface ViewerAnalyticsOptions {publicationId:string;local:boolean;post:(payload:ViewerAnalyticsEvent)=>unknown;clock?:()=>number}

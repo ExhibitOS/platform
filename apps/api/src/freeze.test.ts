@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {generateKeyPairSync,createPublicKey,sign} from 'node:crypto';
 import {mkdtemp,writeFile,chmod,symlink,realpath,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';

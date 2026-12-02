@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Constants exist only in the static build. Other Viewer entry points report unknown.
 declare const __EXHIBITOS_VIEWER_BUILD_ID__: string | undefined;
 declare const __EXHIBITOS_VIEWER_PACKAGE_VERSION__: string | undefined;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useCallback,useEffect,useId,useRef,useState,type PointerEvent} from 'react';
 import {createJoystickGesture,type JoystickActions} from './walking-joystick';
 import './walking-joystick.css';

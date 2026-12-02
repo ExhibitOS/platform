@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 """Low-storage operator qualification; no Manager update authority is created.
 
 Requires stopped, exact restored services and a previously authenticated manifest.

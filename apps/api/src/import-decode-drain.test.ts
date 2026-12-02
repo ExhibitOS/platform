@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {EventEmitter} from 'node:events';
 import {describe,it,expect,vi} from 'vitest';
 const state=vi.hoisted(()=>({callback:undefined as undefined|((error:Error|null,stdout:string)=>void),child:undefined as unknown}));

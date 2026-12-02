@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Display policy only; authored camera coordinates and FOV remain unchanged. */
 export function visitingFov(authored: number, preferred: number | undefined, aspect: number) {
   if (preferred === undefined) return authored;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useId,useRef,type ReactNode} from 'react';
 
 export const privateTools=[['artwork','작품'],['space','공간'],['lighting','조명'],['surface','표면'],['bench','벤치'],['copies','사본']] as const;

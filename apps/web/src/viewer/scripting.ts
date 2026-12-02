@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {SpatialEvaluator} from '@exhibitos/studio-contract';
 import type {SpatialProgram,SpatialScope,SpatialEvent,SpatialAction} from '@exhibitos/studio-contract';
 export interface ScriptScene {setLight:(id:string,multiplier:number)=>void;setArtworkVisible:(id:string,visible:boolean)=>void;reset:()=>void}

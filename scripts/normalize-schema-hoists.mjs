@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Normalize repeated AJV var declarations without changing their hoisted
 // binding or initializer order. Unknown declaration shapes fail closed.
 import {Linter} from 'eslint';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Native-only owner channel. The general public-projection exporter stays reusable.
 import {fstatSync} from 'node:fs';
 import {exportNativeRoomIndirect,exportStaticPublication} from './export-static-publication.mjs';

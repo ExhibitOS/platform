@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export const ARTWORK_DETAILS_NAMESPACE='org.exhibitos.artwork/details';
 export interface ArtworkDetails {version:1;creationYear:number}
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);

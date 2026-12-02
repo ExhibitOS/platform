@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {artifactBounds,artifactPoint,validateArtifactPose,type AffinePoint,type ArtifactPose} from './artifact-affine.js';
 import {wallFinishesFor} from './architectural-finishes.js';

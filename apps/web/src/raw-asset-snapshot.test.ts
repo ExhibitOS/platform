@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {beforeEach,afterEach,expect,test,vi} from 'vitest';
 import * as three from 'three';
 const mocks=vi.hoisted(()=>({manager:vi.fn(),parse:vi.fn(),gpu:vi.fn(),capture:vi.fn(),events:[] as string[]}));

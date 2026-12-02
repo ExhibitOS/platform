@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export interface PresenceVisitor {visitorId:string;displayName:string;roomId:string;position:[number,number,number];yaw:number}
 interface Frame {at:number;visitor:PresenceVisitor}
 /** Two bounded samples,100ms interpolation delay; no extrapolation, >5m teleports snap.

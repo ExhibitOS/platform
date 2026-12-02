@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,it,expect} from 'vitest';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {federationOrigin,publicAddress,validateDiscovery,type DiscoveryPayload} from './federation.ts';

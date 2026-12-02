@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {AssetReleaseUnconfirmedError} from './loading';
 import {createGpuCandidatePreviewAuthority} from './gpu-candidate-preview-authority';
 import {mountGpuCandidatePreview} from './gpu-candidate-preview-renderer';

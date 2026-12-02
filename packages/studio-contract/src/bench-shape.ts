@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {REFINED_BENCH,REFINED_BENCH_COLLISION_BOXES} from './refined-bench.js';
 import type {StudioFurnishings} from './furnishings.js';

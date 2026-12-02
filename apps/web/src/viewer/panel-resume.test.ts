@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { afterEach, expect, test, vi } from "vitest";
 import { createPanelResumeGate,createPanelDismissalGesture,installPanelResume,installPanelDismissal,panelEscapeFromControl } from "./panel-resume";
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();});

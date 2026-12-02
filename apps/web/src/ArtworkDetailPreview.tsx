@@ -5,7 +5,7 @@ import { embeddedPNGManager } from './embedded-glb.js';
 import {WatermarkOverlay} from './WatermarkOverlay';
 import {ViewerIcon} from './viewer/ViewerIcon';
 import {DetailQualityControl,detailQualityLevel as qualityLevel,detailQualityName as qualityName} from './DetailQualityControl';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Artwork } from "@exhibitos/spec";
 import type { PublicPublication } from "./publication-client";

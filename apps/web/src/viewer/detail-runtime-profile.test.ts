@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {acquiredModelRuntime,matchesAcquiredModelRuntime} from './detail-model-admission';
 import {expect,it,vi} from 'vitest';import {matchesDetailRuntime,type DetailRuntimeProfile} from './detail-runtime-profile';
 const profile:DetailRuntimeProfile={renderer:'Apple M1 Metal',platform:'macOS',browserBrand:'Google Chrome',browserVersion:'156.0.8078.79',samples:4,alpha:true,depth:true,antialias:true,preserveDrawingBuffer:true};

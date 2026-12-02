@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {embeddedWatermarkTextSupported,type DisplayWatermark} from '@exhibitos/studio-contract';
 // Original bounded 5x7 small-cap label shapes. No external font, SVG, URL or code.
 const shapes:Record<string,string>={

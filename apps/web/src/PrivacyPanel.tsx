@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useEffect,useRef,useState} from 'react';
 import {request,failureMessage,type Session} from './cms-client';
 export function privacyDeletionInput(requestId:string,acknowledged:boolean){if(!acknowledged||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))throw Error('DELETE_ACK_REQUIRED');return {requestId,kind:'account',objectId:null,acknowledgeBackupRetention:true};}

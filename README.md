@@ -111,17 +111,15 @@ desktop/좁은 viewport 각각 5회 cold load를 측정합니다.
 
 ## 라이선스
 
-이 저장소의 프로젝트 코드 전체(현재 분리되지 않은 웹/API 포함)는
-[GNU AGPL v3 또는 이후 버전](LICENSE), SPDX `AGPL-3.0-or-later`로 제공합니다.
-제3자 패키지는 각각의 원래 라이선스·copyright·고지를 유지하며 이 프로젝트의
-라이선스로 변경하지 않습니다. 웹에 번들되는 React/React DOM/Scheduler/Three.js/AJV와 공개 schema 검증 코드의 원문
-고지는 build에서 [THIRD_PARTY_NOTICES.txt](apps/web/public/THIRD_PARTY_NOTICES.txt)로
-보존하고 배포 산출물에 포함합니다. 새로운 browser 의존성을 추가할 때 notice
-목록도 갱신합니다. build/server 도구의 원래 LICENSE는 설치된 npm 패키지에
-유지합니다(MPL-2.0 build 도구를 포함해 원래 권리를 AGPL로 바꾸지 않습니다).
-작품·이미지·모델·metadata의 권리는 작가 또는
-권리자에게 남고 별도의 asset rights manifest를 따릅니다. 코드 라이선스가
-사용자 작품에 적용되거나 재배포 권한을 자동으로 부여하지 않습니다.
+Platform 소유 코드(Viewer·Studio·CMS·API 포함)와 공개 문서는 최초 전환을
+명시한 Platform 릴리스부터 [Apache License 2.0](LICENSE)을 적용합니다.
+[적용 범위와 기존 AGPL 문서](LICENSES/README.md)에 별도 권리와 이전 배포의
+조건을 기록했습니다.
+
+제3자 패키지와 생성물은 기존 라이선스·저작권·고지를 유지합니다. 웹 빌드는
+[THIRD_PARTY_NOTICES.txt](apps/web/public/THIRD_PARTY_NOTICES.txt)에 원문을
+보존하고 산출물에 포함합니다. 작품·이미지·모델·메타데이터는 개별 권리와
+출처 기록을 따릅니다. CC0로 지정된 에셋과 각 권리자의 배포 조건도 유지합니다.
 
 Storage metadata, migration, local development and recovery commands are documented in [docs/storage.md](docs/storage.md). `npm run test:storage` runs actual isolated PostgreSQL and S3-compatible integration tests with Docker. The storage package provides internal primitives; protected resource APIs, file-format approval and publication workflows remain subsequent tasks.
 

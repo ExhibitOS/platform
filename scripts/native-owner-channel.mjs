@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Inactive private native channel handshake. No HTTP, job authority, claim,
 // worker-exit proof or release capability is provided by this module.
 import {closeSync,fstatSync} from 'node:fs';

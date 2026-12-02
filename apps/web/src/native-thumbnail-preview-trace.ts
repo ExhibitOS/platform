@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export const ARTWORK_THUMBNAIL_PREVIEW_TRACE_CAPABILITY = 'artwork-thumbnail-preview-trace-v1';
 export const ARTWORK_THUMBNAIL_PREVIEW_TRACE_HEADER = 'x-exhibitos-thumbnail-trace';
 const thumbnailTraceId=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;

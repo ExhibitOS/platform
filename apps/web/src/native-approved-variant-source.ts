@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 import {freezeCanonical,lodVariantsFor,LOD_NAMESPACE} from '@exhibitos/studio-contract';
 import type {Session} from './cms-client';

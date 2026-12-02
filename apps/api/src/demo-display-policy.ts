@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 import {artworkDisplayPolicy,artworkThumbnailFor,validateArtworkThumbnail,LOD_NAMESPACE,validateViewerLod} from '@exhibitos/studio-contract';
 import {sha256} from '@exhibitos/storage';

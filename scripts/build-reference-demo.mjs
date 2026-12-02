@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFile,lstat,writeFile,mkdtemp,rename,rm,open,unlink} from 'node:fs/promises';
 import {resolve,dirname,join,basename} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';

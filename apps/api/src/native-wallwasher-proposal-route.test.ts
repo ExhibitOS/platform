@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {randomUUID} from 'node:crypto';
 import {sha256} from '@exhibitos/storage';
 import {furnishingsFor,resolveFurnishing,validateFurnishings,applyLightObjectCommand,ceilingRailAttachmentMatrix,ceilingRailDerivedPose,lightAttachmentPose,WORKSPACE_FURNISHING_NAMESPACE,MUSEUM_TRACK_SPOT_FIXED64_PITCH} from '@exhibitos/studio-contract';

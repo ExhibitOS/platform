@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Actual PostgreSQL auth/advisory-lock regression. The immutable proof row is
 // supplied by the existing fixture; this is not a native-profile/import test.
 import {randomUUID,createHash} from 'node:crypto';

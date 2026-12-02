@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Closed structural producer profile; does not validate UASTC blocks by transcoding.
  * KTX 2.0.4 §§2, 3.7, 3.9.7, 3.10, 3.11, 3.13:
  * https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html

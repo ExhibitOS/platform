@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect,vi} from 'vitest';
 import {randomBytes,createHash} from 'node:crypto';
 import {mkdtemp,mkdir,readFile,writeFile,access,rename,stat,chmod,symlink,link,realpath,unlink,rm} from 'node:fs/promises';

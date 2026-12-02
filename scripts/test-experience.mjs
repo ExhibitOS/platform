@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { execFileSync } from "node:child_process";
 import { randomUUID, randomBytes } from "node:crypto";
 import { readFile, mkdtemp, readdir, open } from "node:fs/promises";

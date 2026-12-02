@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Ordinary curated catalogue producer, using the same bounded product workers
 // as furnishing admission. This command never changes an installed runtime,
 // database, original delivery, catalogue descriptor or publication.

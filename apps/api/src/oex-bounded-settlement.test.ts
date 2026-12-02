@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Real file deletion/fsync with a transaction model. Issued native retirement
 // and committed-proof validators have their separate existing focused tests.
 import {afterEach,expect,it,vi} from 'vitest';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export type ViewerIconName='plus'|'minus'|'fit'|'location'|'help'|'close'|'menu'|'speaker'|'silent'|'paused'|'play'|'stop'|'info'|'previous'|'next'|'list';
 /** The existing Viewer line vocabulary, shared by compact controls. */
 export function ViewerIcon({name}:{name:ViewerIconName}){

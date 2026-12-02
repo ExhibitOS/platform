@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type * as Three from 'three';
 import {existingSceneCost,sceneDrawLimit,sceneTriangleLimit} from './scene-cost';
 export {existingSceneCost} from './scene-cost';

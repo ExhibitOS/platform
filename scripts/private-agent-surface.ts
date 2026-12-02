@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {checkedFrame, nativeGeometryAction} from '../apps/web/src/native-viewport-protocol';
 import type {NativeGeometryAction, NativeViewportFrame} from '../apps/web/src/native-viewport-protocol';
 import {validateDraft} from '../apps/web/src/drafts/validator';

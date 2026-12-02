@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {MapPoint,MapSelection,VisitorMap} from './visitor-map';
 
 export interface DisplayMarker {id:string;anchor:MapPoint;point?:MapPoint}

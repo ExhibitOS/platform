@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Standalone development contract. Does not enable disabled base OES scripts or embed an extension. */
 export type SpatialEvent =
  | {type:'room_enter'|'room_leave';roomId:string}

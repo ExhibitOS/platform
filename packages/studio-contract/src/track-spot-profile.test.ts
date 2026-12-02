@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {paintingWasherCandidate,lightId,assetId} from '../test-fixtures/wallwasher.js';
 import {applyLightObjectCommand} from './light-object.js';

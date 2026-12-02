@@ -31,7 +31,7 @@ import {BENCH_NAMESPACE,remapStudioBenches,type StudioBenches} from '@exhibitos/
 import {checkPortableOexProfile} from './oex-profile.ts';
 import {INSTALLATION_NAMESPACE,remapStudioInstallation,type StudioInstallation} from '@exhibitos/studio-contract';
 import { fileURLToPath } from 'node:url';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {SPATIAL_NAMESPACE,remapSpatialProgram,type SpatialProgram} from '@exhibitos/studio-contract';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';

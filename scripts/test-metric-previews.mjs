@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Actual public React components against an independently authored loopback fixture.
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';

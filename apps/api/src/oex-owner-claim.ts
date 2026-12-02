@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {CURRENT_WORKSPACE_RAIL_OEX_FORMAT,isNativeOexFileFormat,isSelectedWorkspaceOexFormat,type NativeSelectedOexFormat,type SelectedWorkspaceOexFormat} from './oex-file-format.ts';
 import {PublicationAttempts,consumeSelectedV3RetirementPermit,type SelectedV3RetirementPermit,type ResourceClaimRequest} from './publication-attempt.ts';
 import {dirname,join} from 'node:path';

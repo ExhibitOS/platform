@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import type {Exhibition} from '@exhibitos/spec';
 import {VIEWER_BUDGET_NAMESPACE as N,VIEWER_BUDGET_METRICS,viewerBudgetPolicyFor,validateViewerBudgetPolicy,setViewerBudgetPolicy,setViewerBudgetOverrides,setViewerBudgetTargetProfile,resetViewerBudgetPolicy,selectViewerBudgetProfile,resolveViewerBudgetPolicy,evaluateViewerBudgetUsage,type ViewerBudgetPolicy,type ViewerBudgetUsage} from './viewer-budget-policy.js';

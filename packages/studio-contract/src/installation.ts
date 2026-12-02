@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 export const INSTALLATION_NAMESPACE='org.exhibitos.studio/installation';
 export const INSTALLATION_LIMITS=Object.freeze({bindings:128,materials:256,primitives:1664,triangles:34816,cylinderSegments:32});

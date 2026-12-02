@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {ExhibitionPresence,advancePresenceFrame,parsePresenceMessage,type PresenceSocket} from './realtime';
 import {PresenceMotion} from './realtime-motion';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Path/descriptor identity checks only. A live authenticated Manager must
 // separately prove acquisition of the exact inherited locked description.
 import {constants,openSync,closeSync,fstatSync,lstatSync,realpathSync} from 'node:fs';

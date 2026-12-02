@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {ViewingItem,ViewingState} from './viewing-session';
 /** Shared ordered items: the session remains the only owner of current and pending selection. */
 export function OrderedArtworkList({state,items,onSelect}:{state:ViewingState;items:readonly ViewingItem[];onSelect:(id:string)=>void}){

@@ -71,7 +71,7 @@
     "vitest": "5.0.3",
     "wrangler": "4.147.0"
   },
-  "license": "AGPL-3.0-or-later",
+  "license": "Apache-2.0",
   "dependencies": {
     "@exhibitos/spec": "file:vendor/exhibitos-spec-0.1.0-draft.40.tgz"
   }

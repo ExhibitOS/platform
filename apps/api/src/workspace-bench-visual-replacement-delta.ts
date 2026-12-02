@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {BENCH_NAMESPACE,TEMPLATE_NAMESPACE,WORKSPACE_FURNISHING_NAMESPACE,benchesFor,validateStudioBenches,validateWorkspaceFurnishings,type StudioBenches,type WorkspaceFurnishings} from '@exhibitos/studio-contract';
 import type {Draft} from './studio.ts';

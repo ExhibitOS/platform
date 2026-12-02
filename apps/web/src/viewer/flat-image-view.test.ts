@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {containedImageSize,flatImageView,imageFit,zoomImage,FlatImageGesture} from './flat-image-view';
 const v={width:800,height:600,imageWidth:2400,imageHeight:1200,pixelRatio:1};

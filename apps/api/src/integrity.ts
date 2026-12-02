@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {PoolClient} from 'pg';
 import {collectServiceInventory,membership,type BlobStore,type ServiceInventory} from '@exhibitos/storage';
 import {ApiError,type Session} from './auth.ts';

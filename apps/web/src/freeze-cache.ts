@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {FreezeBundle} from '@exhibitos/studio-contract';
 export interface OfflineAuthority {authority:{origin:string;keyId:string;publicKey:string};tenantId:string;subjectId:string;expiresAt:string;portableMode?:boolean}
 export interface FreezeRecord {key:string;scope:string;freezeId:string;title:string;bytes:Uint8Array;authority:OfflineAuthority;expiresAt:string;preparedAt:string}

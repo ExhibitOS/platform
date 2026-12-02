@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash,randomUUID} from 'node:crypto';
 import {FileBlobStore,type BlobStore} from '@exhibitos/storage';
 import {sha256} from '@exhibitos/storage';

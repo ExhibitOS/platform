@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {PresenceMotion,type PresenceVisitor} from './realtime-motion';
 import {validatePresenceServerMessage,type PresenceServerMessage} from '@exhibitos/studio-contract';
 /** Input is bounded JSON text, never remote executable objects or binary frames. */

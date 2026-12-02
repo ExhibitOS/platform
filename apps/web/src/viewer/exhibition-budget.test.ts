@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {setViewerBudgetOverrides,resetViewerBudgetPolicy,VIEWER_BUDGET_NAMESPACE,resolveViewerBudgetPolicy,evaluateViewerBudgetUsage} from '@exhibitos/studio-contract';
 import {newDraft} from '../drafts/example';

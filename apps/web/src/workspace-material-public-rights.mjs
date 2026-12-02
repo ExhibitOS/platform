@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Offline output can enforce the published expiry, but cannot learn a later
  * online withdrawal. Each live public read must additionally recheck source. */
 export function publicWorkspaceMaterialRights(value,now=Date.now()){

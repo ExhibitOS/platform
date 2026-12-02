@@ -1,6 +1,6 @@
 import {VIEWER_BUDGET_NAMESPACE,validateViewerBudgetPolicy} from '@exhibitos/studio-contract';
 import {GPU_MODEL_NAMESPACE,validateArtworkGpuModel} from '@exhibitos/studio-contract';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {FURNISHING_WALKING_COLLISION_NAMESPACE,validateFurnishingWalkingCollision} from '@exhibitos/studio-contract';
 import {validateExhibition,type Exhibition} from '@exhibitos/spec';
 import {SPACE_STILL_NAMESPACE} from '@exhibitos/spec/space-still';

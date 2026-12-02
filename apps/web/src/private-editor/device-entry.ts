@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Device signals are captured on entry, never on viewport or orientation changes.
 export type DeviceSignals = {
   userAgent: string;

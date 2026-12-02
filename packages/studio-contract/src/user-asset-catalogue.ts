@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Immutable distribution-source records, not a new OEX schema or runtime admission registry.
 // Metres, GLB +Y up. Authored front is asset-specific; compact-caption-stand is +Z,
 // the earlier source records are -Z. Retain source node transforms; no recentering.

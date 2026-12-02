@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {freezeCanonical} from './freeze.js';
 
 /** Structural metadata only. Neither this namespace nor a matching report

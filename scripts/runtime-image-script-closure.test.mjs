@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
 /** Runtime images copy scripts individually; each relative script import must
  * be present or the entry point fails before the server/backup starts. */

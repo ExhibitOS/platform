@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Explicit real HTTP/PG synthetic qualification; no browser, downloads or user data.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';

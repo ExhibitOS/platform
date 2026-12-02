@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {Socket} from 'node:net';
 import {prepareFreshImage,prepareProductImage,PRODUCT_IMAGE_LIMITS} from './product-image-preparation.ts';
 const parent=new Socket({fd:3,readable:true,writable:false});parent.once('end',()=>process.exit(70));parent.once('error',()=>process.exit(70));parent.resume();

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Optional display treatment, independent of rights and original access. */
 export interface DisplayWatermark {
  version:1;mode:'none'|'overlay'|'embedded';text?:string;

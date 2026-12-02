@@ -7,7 +7,7 @@ import {NATIVE_SCENE_SNAPSHOT_CAPABILITY,NATIVE_SCENE_SNAPSHOT_INSPECTION_CAPABI
 import type {SceneSnapshotCapture} from './scene-snapshot';
 import {NATIVE_ARCHITECTURAL_FINISH_CAPABILITY,checkedArchitecturalFinishRequest,nativeArchitecturalFinishCandidate,type ArchitecturalFinishRequest} from './native-architectural-finishes';
 import {NATIVE_PLAQUE_INSPECTOR_CAPABILITY,checkedPlaqueInspectorRequest,nativePlaqueInspectorCandidate,type PlaqueInspectorRequest} from './native-plaque-inspector';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createRoot} from 'react-dom/client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {GeometryPreview,type EntranceScenePreview} from './GeometryPreview';

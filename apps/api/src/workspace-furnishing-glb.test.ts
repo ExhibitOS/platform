@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFile} from 'node:fs/promises';
 import {openSync,closeSync,fstatSync} from 'node:fs';
 import {sha256} from '@exhibitos/storage';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Framing and MAC only: caller must independently bind the inherited FD and
 // named root/lock to these fields before sending an ACK or admitting a writer.
 import {createHmac,timingSafeEqual} from 'node:crypto';

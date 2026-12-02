@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 import { ordinaryPngRoleSet,pbrTextureBinding, pbrTextureIsLinear } from './pbr-texture-profile.js';
 describe('bounded standard PBR texture-info contract', () => {

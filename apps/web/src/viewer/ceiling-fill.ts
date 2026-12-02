@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {alignedDoorPair, lightDetailsFor, roomCeilingFillDimensions, type LightDetails} from '@exhibitos/studio-contract';
 import type * as Three from 'three';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {FileHandle} from 'node:fs/promises';
 import {bindPackedOexManifest} from './oex-packed-manifest.ts';
 import {bindPackedOexOutputs} from './oex-packed-output.ts';

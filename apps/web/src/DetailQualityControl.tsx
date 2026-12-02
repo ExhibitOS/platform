@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useId} from 'react';
 import type {DetailTier} from '@exhibitos/studio-contract';
 import type {DetailQualityProgress} from './viewer/borrowed-detail-preview';

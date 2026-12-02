@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {ApiError} from './api-error.ts';
 import {COMPACT_MODEL_RECIPE,compactModelRecipeFor,inspectCompactModelSource,modelPreparationHash,type CompactModelProfile} from './oam-original-preparation.ts';
 /** Read-only structural admission. No source unit, image decode, derived output,

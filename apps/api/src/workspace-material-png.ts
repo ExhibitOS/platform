@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {sha256} from '@exhibitos/storage';
 import {ApiError} from './auth.ts';
 import {execFile,type ChildProcess} from 'node:child_process';

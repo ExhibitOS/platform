@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {SpatialProgram,SpatialEvent} from '@exhibitos/studio-contract';
 import type {ScriptState} from './scripting';
 export function ScriptControls({program,state,start,stop,consent,setConsent,transcripts,event}:{program:SpatialProgram;state:ScriptState|null;start:()=>void;stop:()=>void;consent:boolean;setConsent:(value:boolean)=>void;transcripts:string[];event:(event:SpatialEvent)=>void}) {

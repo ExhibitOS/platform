@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {it,expect} from 'vitest';
 import type {WorkspaceFurnishingDescriptor} from './workspace-furnishing.js';
 import {groupedRailContact,GROUPED_RAIL_CONTACT_QUADS} from './grouped-rail-contact.js';

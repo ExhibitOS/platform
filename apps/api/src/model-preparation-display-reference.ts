@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {ApiError} from './api-error.ts';
 import type {CompactModelReceipt} from './oam-original-preparation.ts';
 export interface ProvisionalDisplayReference {

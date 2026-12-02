@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Actual local Docker/PostgreSQL qualification, never an operator restore tool.
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID,generateKeyPairSync} from 'node:crypto';

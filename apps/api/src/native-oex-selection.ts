@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {CURRENT_WORKSPACE_RAIL_OEX_FORMAT,isNativeOexFileFormat,isSelectedWorkspaceOexFormat,type NativeOexFileFormat,type NativeSelectedOexFormat,type SelectedWorkspaceOexFormat} from './oex-file-format.ts';
 import type {Pool,PoolClient} from 'pg';
 import {transaction} from '@exhibitos/storage';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork,Exhibition} from '@exhibitos/spec';
 import {BUDGET_GEOMETRY_PAIR_PROFILE,NEAR_GEOMETRY_PAIR_PROFILE,NEAR_TEXTURE_PAIR_PROFILE,LOD_NAMESPACE,lodVariantsFor} from '@exhibitos/studio-contract';
 import {selectAssetVariant,type DeviceBudget} from './viewer/loading';

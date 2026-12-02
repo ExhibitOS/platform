@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {projectWorkspaceMaterials} from './workspace-material-publication.ts';
 const materialId='11111111-1111-4111-8111-111111111111',surfaceId='22222222-2222-4222-8222-222222222222',publicMaterial='33333333-3333-4333-8333-333333333333',publicSurface='44444444-4444-4444-8444-444444444444';

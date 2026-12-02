@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Sealed schema-only 045→049 transition; never opens API/session/encoder services.
 import {pathToFileURL} from 'node:url';
 import {assertIssuedFurnishingOrdinaryAdmission,assertIssuedFurnishingWriterLease} from './native-workspace-furnishing-admission.mjs';

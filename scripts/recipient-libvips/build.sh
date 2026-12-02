@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 umask 077
 [ "$#" -eq 2 ] || { echo "usage: bash build.sh INPUT_DIRECTORY NEW_BUILD_DIRECTORY" >&2; exit 2; }
