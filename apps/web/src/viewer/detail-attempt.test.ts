@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {assertDetailMountCurrent,createDetailAttemptSlot,type DetailAttemptOptions,type DetailAttemptValue} from './detail-attempt.js';
 const createDetailAttempt=<T>(options:DetailAttemptOptions<T>)=>createDetailAttemptSlot<T>().start(options);

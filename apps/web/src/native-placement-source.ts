@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 import {validateArtwork} from './drafts/artwork-validation.mjs';
 import type {PlacementBegin} from './native-placement-protocol';

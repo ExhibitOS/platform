@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {ApiError} from './api-error.ts';
 import {matchesDefaultCatalogueFile, type DefaultCatalogueFile} from './default-catalogue-update-plan.ts';
 import type {AdmittedCatalogue, DefaultCatalogueSource} from './default-catalogue-update.ts';

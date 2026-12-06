@@ -8,7 +8,7 @@ import {parseNativeOexCleanupSelection,attemptNativeOexCleanup} from '../apps/ap
 import {recoverFreshImageClaims,recoverLargeModelClaims} from './native-workspace-furnishing-recovery.mjs';
 import {createNativeModelPreparationExecution} from '../apps/api/dist/model-preparation-import.js';
 import {CATALOG045_PRE_READY_HAYES_MARKER,CATALOG045_PRE_READY_HAYES_CAPABILITY,CATALOG045_PRE_READY_MARKER,CATALOG045_PRE_READY_CAPABILITY,hasCatalog045PreReadyCapability,LARGE_MODEL_RECOVERY_CAPABILITY,hasLargeModelRecoveryCapability,LARGE_MODEL_CAPABILITY,LARGE_MODEL_MIGRATION,LARGE_MODEL_SHA256,hasLargeModelCapability,verifyLargeModelMigration,FRESH_IMAGE_CAPABILITY,FRESH_IMAGE_MIGRATION,FRESH_IMAGE_SHA256,hasFreshImageCapability,verifyFreshImageMigration,MODEL_PREPARATION_CAPABILITY,MODEL_PREPARATION_MIGRATION,MODEL_PREPARATION_SHA256,hasModelPreparationCapability,verifyModelPreparationMigration} from './native-oex-normal-catalog.mjs';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createNativeThumbnailPreviewTrace,takeThumbnailPreviewTracePipe} from "./native-thumbnail-preview-trace.mjs";
 import { createServer, request as httpRequest } from "node:http";
 import { constants } from "node:fs";

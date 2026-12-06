@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Read-only recognition of the exact supplemental catalog of a newly selected
 // native OEX workspace. Never migrates or grants authority to start an operation.
 import {createHash} from 'node:crypto';

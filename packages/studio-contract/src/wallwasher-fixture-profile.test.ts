@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {furnishingAsset,furnishingCatalogueEntry} from './furnishings.js';
 import {MUSEUM_WALLWASHER_FIXED_HEAD_PROFILE as profile,MUSEUM_WALLWASHER_PROFILE_IDENTITY as identity,museumWallwasherFixtureProfile} from './wallwasher-fixture-profile.js';

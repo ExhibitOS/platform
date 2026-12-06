@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {clearOfflineAuthority,offlineOperation,saveOfflineAuthority,type OfflineAuthority} from './freeze-cache';
 // Controllable IndexedDB boundary, exercising production queue/guard code (native IDB is covered by browser integration).

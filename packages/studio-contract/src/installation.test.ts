@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import type {Exhibition} from '@exhibitos/spec';
 import {INSTALLATION_NAMESPACE as N,validateStudioInstallation,installationBudget,remapStudioInstallation} from './installation.js';

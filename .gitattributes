@@ -18,3 +18,7 @@
 
 # Preserve official MPL2 bytes; its original line38 includes a trailing space.
 /vendor/notices/mozilla-ca-MPL-2.0.txt -text whitespace=-blank-at-eol
+
+# Preserve the exact published project license texts across checkouts.
+/LICENSE -text
+/LICENSES/AGPL-3.0.txt -text

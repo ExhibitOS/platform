@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {requestOexOwnerDrain} from './oex-owner-drain.ts';
 const attempt='10000000-0000-4000-8000-000000000001';

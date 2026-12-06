@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Structural encoding selection only. This metadata is not a rights grant,
  * producer attestation, byte validator, or permission to load a decoder. */
 export const GPU_MODEL_NAMESPACE='org.exhibitos.viewer/gpu-model';

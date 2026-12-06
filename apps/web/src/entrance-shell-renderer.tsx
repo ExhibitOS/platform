@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {renderToStaticMarkup} from 'react-dom/server';
 import {entranceFor} from '@exhibitos/studio-contract';
 import type {Exhibition} from '@exhibitos/spec';

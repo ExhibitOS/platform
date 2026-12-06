@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {MAX_ARTWORK_THUMBNAIL_BYTES,checkedArtworkThumbnailView,type ArtworkThumbnailView} from '@exhibitos/studio-contract';
 import {decode} from './imports.ts';
 import {ApiError} from './auth.ts';

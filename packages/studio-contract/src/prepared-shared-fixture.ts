@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {USER_ASSET_CATALOGUE,type UserAssetCatalogueEntry} from './user-asset-catalogue.js';
 import {TRACK_SPOT_ARTICULATED_CATALOGUE} from './track-spot-articulated-catalogue.js';
 import {TRACK_SPOT_FIXED64_CATALOGUE} from './track-spot-fixed64-catalogue.js';

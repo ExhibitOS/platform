@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Experimental, unregistered decoder worker. No publication or device admission.
 import {createHash} from 'node:crypto';
 import {Socket} from 'node:net';

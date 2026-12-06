@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Selection operates only after the host has validated source binding, current
  * display rights and the versioned inventory. It does not establish trust. */
 export interface CoverVariantDimensions {width:number;height:number;bytes:number}

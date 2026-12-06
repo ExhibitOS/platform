@@ -1,5 +1,5 @@
 import {architecturalSolids} from '@exhibitos/studio-contract';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type { Exhibition } from '@exhibitos/spec';
 import { furnishingWalkingCollisionLookup,resolveInstallations,benchSolids,artifactCorners,artifactHullHit,artifactSweptCapsuleHit,validateArtworkWalkingProfile,presentationFor } from '@exhibitos/studio-contract';
 type V=[number,number,number];type Q=[number,number,number,number];

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ViewerInputGuide, resolveViewerInputMode } from "./ViewerInputGuide";

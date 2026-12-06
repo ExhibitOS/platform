@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {crc32} from 'node:zlib';
 
 export const MAX_INFO_STAND_SOURCE_BYTES=4*1024*1024;

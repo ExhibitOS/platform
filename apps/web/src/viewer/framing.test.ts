@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import {visitingFov,visitingBuffer,DESKTOP_VISITING_PIXELS} from './framing';
 const frames=[[1440,810],[1920,810],[390,844],[844,390]] as const;

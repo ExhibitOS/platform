@@ -3,7 +3,7 @@ import {BENCH_AFTER_TERMINAL_CAPABILITY,BENCH_AFTER_TERMINAL_DIRECTORY,BENCH_AFT
 import {BENCH_BASECOLOR_MIGRATION,CURRENT_WORKSPACE_RAIL_MIGRATION} from './native-oex-normal-catalog.mjs';
 import {CURRENT_IMAGE_THUMBNAIL_MIGRATION,CURRENT_IMAGE_THUMBNAIL_SHA256,CURRENT_IMAGE_THUMBNAIL_MARKER,CURRENT_IMAGE_THUMBNAIL_CAPABILITY} from './native-oex-normal-catalog.mjs';
 import {HAYES_PREOPEN_TERMINAL_CAPABILITY,HAYES_PREOPEN_TERMINAL_DIRECTORY,HAYES_PREOPEN_TERMINAL_MARKER,HAYES_PREOPEN_TERMINAL_MIGRATION,HAYES_PREOPEN_TERMINAL_SHA256} from './native-oex-normal-catalog.mjs';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Local macOS validation payload producer; never installs, launches or publishes.
 import {spawn} from 'node:child_process';
 import {createReadStream} from 'node:fs';
@@ -827,6 +827,7 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
   await copy(nodeBinary, join(root, 'bin/node'));
   await copy(nodeLicense, join(root, 'notices/Node-LICENSE'));
   await copy(join(source, 'LICENSE'), join(root, 'notices/Platform-LICENSE'));
+  await copy(join(source, 'LICENSES/README.md'), join(root, 'notices/Platform-LICENSE-SCOPE.md'));
   // Preserve the original upstream texts for the supplier's zstd/OpenSSL/libxml2
   // versions. This does not qualify the whole payload for redistribution.
   await copy(join(source, 'notices/native-runtime'), join(root, 'notices/native-runtime'));
@@ -963,6 +964,7 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
   await copy(join(source,'scripts/native-detail-control.mjs'),join(platform,'scripts/native-detail-control.mjs'));
   await copy(join(source,'scripts/native-detail-export-runner.mjs'),join(platform,'scripts/native-detail-export-runner.mjs'));
   await copy(join(source,'LICENSE'),join(platform,'LICENSE'));
+  await copy(join(source,'LICENSES'),join(platform,'LICENSES'));
   // Install exact production dependencies into the NEW payload; never prune the
   // developer checkout. No npm/tsc/vite/Homebrew executable is shipped or needed.
   await command(nodeBinary,[npmCLI,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:platform});

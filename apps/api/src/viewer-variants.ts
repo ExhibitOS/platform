@@ -1,6 +1,6 @@
 import type {ViewerLod} from '@exhibitos/studio-contract';
 import {boundedKtx2} from '@exhibitos/studio-contract';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 export interface VariantMetric {triangles?:number;textureSize?:number}

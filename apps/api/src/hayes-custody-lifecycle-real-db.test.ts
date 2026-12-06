@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Integration of the inactive DB/storage body only: admission is synthetic,
 // output is not a GLB, and no Manager/containment authority is asserted.
 import {readFile,mkdtemp,realpath,rm,mkdir,writeFile,unlink} from 'node:fs/promises';

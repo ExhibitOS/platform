@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {OwnerPreviewBudget} from './owner-preview-budget';
 it('enforces aggregate draw and triangle holds until individual release',()=>{const scope=new OwnerPreviewBudget('tenant',fetch,3,10),a=scope.reserve(2,6);expect(()=>scope.reserve(2,1)).toThrow('WORKSPACE_SCENE_BUDGET');expect(()=>scope.reserve(1,5)).toThrow('WORKSPACE_SCENE_BUDGET');const b=scope.reserve(1,4);a();a();b();expect(()=>scope.reserve(3,10)).not.toThrow();});

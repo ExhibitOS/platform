@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import * as three from 'three';
 import {MUSEUM_WALLWASHER_REAR_RELIEF_PROFILE as profile,MUSEUM_WALLWASHER_REAR_RELIEF_IDENTITY as asset,MUSEUM_WALLWASHER_REAR_RELIEF_PAINTING_PITCH as paintingPitch} from '../../../../packages/studio-contract/src/wallwasher-rear-relief-profile.js';

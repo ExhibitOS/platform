@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 import {passiveCeilingRailGeometry} from '@exhibitos/spec/ceiling-rail';
 import {modularPortalParts,type WorkspaceFitGeometry,type WorkspaceFitProfile} from '@exhibitos/spec/workspace-fit-models';

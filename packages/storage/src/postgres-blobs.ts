@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type { Pool } from "pg";
 import { sha256, type BlobStore } from "./blobs.js";
 const MAX_BYTES = 32 * 1024 * 1024;

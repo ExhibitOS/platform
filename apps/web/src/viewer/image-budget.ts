@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {DeviceBudget} from './loading';
 export class ArtworkBitmapCleanupError extends Error {constructor(cause:unknown){super('ARTWORK_BITMAP_CLEANUP_FAILED',{cause});}}
 /** The source bitmap is already oriented; preserve that orientation on resize. */

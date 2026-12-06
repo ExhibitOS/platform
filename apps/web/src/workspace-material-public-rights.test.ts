@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {publicWorkspaceMaterialRights} from './workspace-material-public-rights.mjs';
 it('requires both grants and enforces their time bounds on each check',()=>{

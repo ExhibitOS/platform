@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {formatLength,formatArtworkDimensions} from './dimensions-display';
 test('metres display as bounded cm without binary float noise or trailing zeros',()=>{

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {expect,it,vi} from 'vitest';

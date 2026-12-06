@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {VIEWING_PLAN_NAMESPACE as N,viewingPlanFor,validateViewingPlan,remapViewingPlan} from './viewing-plan';
 import {PRESENTATION_NAMESPACE as P} from './index';

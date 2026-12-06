@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Scope/order tests use synthetic owner and DB. Actual commit and drain require
 // a selected native runtime and an isolated PostgreSQL integration run.
 import {expect,it,vi} from 'vitest';

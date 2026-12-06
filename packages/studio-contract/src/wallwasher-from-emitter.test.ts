@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {resolveWallwasherFromEmitter as resolve,type WallwasherFromEmitterInput} from './wallwasher-from-emitter.js';
 import {resolveWallwasherMountHead,WALLWASHER_REAR_RELIEF_MOUNT_HEAD_MODEL_SHA256 as pin,type WasherVector,type WasherQuaternion} from './wallwasher-mount-head.js';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {PointLight} from 'three';
 import {LIGHT_DETAILS_NAMESPACE,TEMPLATE_NAMESPACE,lightKelvinLinear} from '@exhibitos/studio-contract';

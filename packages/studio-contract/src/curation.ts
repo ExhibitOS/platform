@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { experienceFor, validateViewerExperience } from './experience.js';
 export const CURATION_NAMESPACE = 'org.exhibitos.viewer/curation';
 export interface TranscriptCue {start:number;end:number;text:string}

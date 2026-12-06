@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {freezeCanonical} from '@exhibitos/studio-contract';
 import type {EntranceSceneScope,EntranceScenePreview} from './GeometryPreview';
 import type {NativeViewportFrame} from './native-viewport-protocol';

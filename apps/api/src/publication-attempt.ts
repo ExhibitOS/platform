@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Narrow publication-owned journal, independent of the parent SQL transaction.
 import {constants} from 'node:fs';
 import {open,realpath,lstat,stat,link,unlink,readdir} from 'node:fs/promises';

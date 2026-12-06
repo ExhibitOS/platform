@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {validateCoverVariantDescriptor} from './cover-variant-descriptor.mjs';
 const primary='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',coarse='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',pid='cccccccc-cccc-4ccc-8ccc-cccccccccccc',revision='c'.repeat(64);

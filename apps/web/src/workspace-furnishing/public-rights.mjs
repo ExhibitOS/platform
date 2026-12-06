@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Rights are rechecked at load and before every use of a static copy. */
 export function publicWorkspaceFurnishingRights(extension,now=Date.now()){
  if(extension===undefined)return true;

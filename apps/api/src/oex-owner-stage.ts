@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {parseNativeOwnerOperation,type OwnerStageBound} from './native-owner-protocol.ts';
 type Channel={send(value:Uint8Array):Promise<void>;close():Promise<void>};
 type Identity=Pick<OwnerStageBound,'correlationId'|'runtimeGeneration'|'workspaceId'|'tenantId'|'jobId'|'attemptId'|'generation'|'stageId'|'reservationId'|'reservationGeneration'> & {stageDevice:string};

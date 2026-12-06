@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import {WORKSPACE_FURNISHING_NAMESPACE,packageWorkspaceFurnishingManifest,type WorkspaceFurnishingResource} from '@exhibitos/spec/workspace-furnishing';
 import type {PoolClient} from 'pg';

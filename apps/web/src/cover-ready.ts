@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Only real font completion and consecutive laid-out frames qualify a cover.
  * Reads untransformed layout: the two paper faces already reserve their final slots.
  * Caller owns cancellation, timeout and the visible flat fallback. */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {Socket} from 'node:net';
 import {COMPACT_MODEL_RECIPE,compactModelRecipeFor,prepareCompactModel,type CompactModelProfile,type ModelPreparationInput} from './oam-original-preparation.ts';
 // EOF on this private parent pipe terminates a stranded producer. An optional

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** A discarded minimum may be decoded again only after its measured resident
  * requirement fits the current tracked scope. */
 export function residentMinimumFits(used:number,required:number,limit:number):boolean {

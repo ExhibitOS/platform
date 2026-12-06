@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Private, manifest-selected disposition integration probe. It never publishes an artwork.
 import {fstatSync,readSync,closeSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';

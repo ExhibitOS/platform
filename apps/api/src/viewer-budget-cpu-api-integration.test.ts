@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {BlobStore} from '@exhibitos/storage';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {randomUUID,createHash} from 'node:crypto';
 import {expect,it} from 'vitest';
 import type {Pool,PoolClient} from 'pg';

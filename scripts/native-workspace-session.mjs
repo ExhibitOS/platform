@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Fixed private helper entry point. No HTTP listener, migrations, bootstrap,
 // process management, caller-selected command, or credential stdout.
 import {Pool} from 'pg';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Adapter sequencing only. Mock owner/auth/core are NOT actual admission proof.
 import Fastify,{type FastifyRequest} from 'fastify';
 import {createHash} from 'node:crypto';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Centered-artwork-local metre display profile. No dimension fitting or source-unit conversion. */
 export type AffinePoint = [number, number, number];
 export interface ArtifactPose { position: AffinePoint; rotation: [number,number,number,number]; scale: AffinePoint }

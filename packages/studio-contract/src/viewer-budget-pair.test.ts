@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {BUDGET_GEOMETRY_PAIR_PROFILE,LOD_NAMESPACE,NEAR_GEOMETRY_PAIR_PROFILE,validateViewerLod} from './viewer.js';
 const full='11111111-1111-4111-8111-111111111111',coarse='22222222-2222-4222-8222-222222222222';

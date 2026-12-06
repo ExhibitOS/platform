@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash} from 'node:crypto';
 import {finished} from 'node:stream/promises';
 import type {FastifyInstance,FastifyRequest} from 'fastify';

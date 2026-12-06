@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {imageCoarseIntent,imageCoarsePolicy,storedImageCoarse} from './image-coarse-intent.js';
 const intent={version:1 as const,profile:'viewer-png-box-512-v1' as const,approvalId:'ce328328-97fa-56cf-8fc1-6bafd4573153',artworkRevision:1};

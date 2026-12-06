@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export type OpeningErrorCode='PUBLICATION_UNAVAILABLE'|'REVISION_CHANGED'|'ROOM_FULL'|'JOIN_REQUIRED'|'PROTOCOL_INVALID'|'RATE_LIMITED'|'RESUME_INVALID'|'SESSION_EXPIRED'|'SERVER_BUSY'|'HOST_REQUIRED'|'HOST_GRANT_INVALID'|'VOICE_FULL'|'CONSENT_REQUIRED'|'TARGET_UNAVAILABLE'|'VIEWPOINT_INVALID'|'SESSION_ENDED';
 export interface OpeningParticipant {id:string;name:string;host:boolean;chat:boolean;voice:boolean;follow:boolean;muted:boolean;connected:boolean}
 export interface OpeningChat {id:string;participantId:string;name:string;text:string;at:number}

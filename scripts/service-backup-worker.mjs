@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { Pool } from "pg";
 import { S3Client } from "@aws-sdk/client-s3";
 import { FileBlobStore, S3BlobStore } from "../packages/storage/dist/index.js";

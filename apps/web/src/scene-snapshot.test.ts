@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,test,vi} from 'vitest';
 import * as three from 'three';
 import {captureScenePng,SCENE_SNAPSHOT_SCRATCH_BOUND,SCENE_SNAPSHOT_RESERVE_BYTES,SCENE_SNAPSHOT_MAX_PNG_BYTES} from './scene-snapshot';

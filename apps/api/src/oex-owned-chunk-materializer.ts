@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Inactive fixed-child ABI. The Manager owns admission, handles and cleanup;
 // an ACK is neither authority nor evidence of sync, sealing or process drain.
 import {closeSync,fstatSync,readSync,writeSync} from 'node:fs';

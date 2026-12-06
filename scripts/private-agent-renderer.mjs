@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {checkedPublicProjection} from './private-agent-publication.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';

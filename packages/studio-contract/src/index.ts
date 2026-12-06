@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Platform-owned optional OES extension; not a change to the public base OES schema. */
 export const MATERIAL_NAMESPACE = "org.exhibitos.studio/materials";
 export const MAX_MATERIALS = 64;

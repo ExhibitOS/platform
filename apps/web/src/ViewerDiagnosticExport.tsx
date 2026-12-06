@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createDiagnosticReport, type DiagnosticReportContext } from "./viewer/diagnostic-report";
 import { diagnosticsEnabled, readDiagnosticSnapshot } from "./viewer/diagnostic-source";

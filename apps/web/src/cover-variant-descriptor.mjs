@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Validates structure and inventory binding only. The producing service must
 // establish that the derived image corresponds to the approved primary.
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);

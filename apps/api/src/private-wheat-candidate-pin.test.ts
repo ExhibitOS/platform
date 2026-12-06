@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // The positive evidence is private and never committed to the source tree.
 import {readFile} from 'node:fs/promises';
 import {expect,it} from 'vitest';

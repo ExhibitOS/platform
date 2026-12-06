@@ -2,7 +2,7 @@ import {publicResourcesFor} from '../apps/web/src/workspace-material-resources.m
 import {WORKSPACE_MATERIAL_NAMESPACE,packageWorkspaceMaterialManifest} from '@exhibitos/spec/workspace-material';
 import {publicWorkspaceMaterialRights} from '../apps/web/src/workspace-material-public-rights.mjs';
 import {publicWorkspaceFurnishingRights} from '../apps/web/src/workspace-furnishing/public-rights.mjs';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash} from 'node:crypto';
 import {revisionHash,validateExhibition} from '@exhibitos/spec';
 import {spaceStillFor} from '@exhibitos/spec/space-still';

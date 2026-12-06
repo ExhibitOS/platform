@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Framing only; application validators supply operation authority and order.
 // Prefetch at most two frames for the owner's bounded request/announcement bursts.
 export function attachNativeOwnerFrames(socket,closed){

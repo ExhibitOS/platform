@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {Pool} from 'pg';
 import {FileBlobStore} from '@exhibitos/storage';
 import {Privacy} from '../apps/api/dist/privacy.js';

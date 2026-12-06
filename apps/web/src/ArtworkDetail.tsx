@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ViewerDiagnosticExport } from "./ViewerDiagnosticExport";
 import { artworkPlaqueCaptionFor, creationYearFor, type StudioPlaque, experienceFor, curationFor, formatArtworkRecordedDimensions } from "@exhibitos/studio-contract";

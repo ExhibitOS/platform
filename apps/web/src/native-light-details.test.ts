@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {LIGHT_DETAILS_NAMESPACE as N,lightDetailsFor,lightKelvinLinear,setLightDetails} from '@exhibitos/studio-contract';
 import {newDraft} from './drafts/example';

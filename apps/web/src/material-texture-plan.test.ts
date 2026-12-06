@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import {materialMapPlan,materialPhaseBytes,type MaterialMapCost} from './material-texture-plan';
 const files:MaterialMapCost[]=[{role:'color',bytes:1810870,width:2048,height:2048},{role:'normal',bytes:2397933,width:2048,height:2048},{role:'roughness',bytes:700000,width:2048,height:2048}];

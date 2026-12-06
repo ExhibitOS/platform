@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import './CameraInteractionControls.css';
 
 export type CameraInteractionMode='object'|'camera-rotate'|'camera-pan';

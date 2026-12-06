@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test,vi} from 'vitest';
 import {newDraft} from '../drafts/example';
 import type {Vec3} from './navigation';

@@ -34,8 +34,10 @@ deployment adapters belong to their respective repositories.
 
 ## Licensing
 
-Project code is AGPL-3.0-or-later; assets have independent rights. Preserve
-third-party notices. When adding bundled browser implementations, update
+Apply Apache-2.0 to eligible Platform-owned code and public documentation from
+the first Platform release that explicitly declares the transition. Follow
+[LICENSES/README.md](LICENSES/README.md) for previous releases, assets, and
+third-party material. When adding bundled browser implementations, update
 `scripts/write-notices.mjs` and verify the production notices artifact.
 
 ## Handoff

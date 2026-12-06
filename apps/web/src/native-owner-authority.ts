@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Session} from './cms-client';
 import {DEVICE_BUDGETS} from './viewer/loading';
 export interface NativeOwnerAuthority {controller:AbortController;signal:AbortSignal;expiresAt:number;budget:typeof DEVICE_BUDGETS.desktop;invalidate:()=>void}

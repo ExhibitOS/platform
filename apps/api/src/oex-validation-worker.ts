@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Archive parsing/CRC/inflation/GLB inspection is isolated from the HTTP process.
 import {readOex} from '@exhibitos/spec';
 const limit=67108864,chunks:Buffer[]=[];let size=0;

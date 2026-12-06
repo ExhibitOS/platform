@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { afterEach, expect, test, vi } from 'vitest';
 import { createWalkingInput } from './navigation-input';
 afterEach(() => vi.unstubAllGlobals());

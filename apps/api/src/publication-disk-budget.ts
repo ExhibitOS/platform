@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Explicitly configured private coordinator for publication and OEX disk work.
 // No PID, elapsed-time, or process-restart inference grants recovery authority.
 import {mkdir,open,readdir,realpath,rmdir,lstat,stat,statfs,unlink} from 'node:fs/promises';

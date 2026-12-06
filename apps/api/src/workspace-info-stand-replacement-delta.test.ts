@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,expect,it} from 'vitest';
 import {PLAQUE_NAMESPACE as pn,TEMPLATE_NAMESPACE as tn,WORKSPACE_FURNISHING_NAMESPACE as wn,validateStudioPlaques,validateWorkspaceFurnishings,type WorkspaceFurnishings,type StudioPlaques} from '@exhibitos/studio-contract';
 import {ordinaryWorkspaceInfoStandReplacementDelta,PROFILE} from './workspace-info-stand-replacement-delta.ts';

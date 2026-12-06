@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {describe,expect,it} from 'vitest';
 import {BoxGeometry,DoubleSide,Group,Mesh,MeshBasicMaterial,Raycaster,Vector3,type Intersection,type Object3D} from 'three';
 import {detailPickHit,registerDetailPickDisplayCase} from './detail-picking';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type { DiagnosticEvent, DiagnosticSnapshot } from "./diagnostic-source";
 import {WORKSPACE_FAILURE_CODES,WORKSPACE_FAILURE_STAGES} from "../workspace-furnishing/failure-readout";
 

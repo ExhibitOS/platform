@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';import assert from 'node:assert/strict';import {lowerSchemaContext} from './lower-schema-context.mjs';
 const load=source=>import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const source=`export function validate1(data,{instancePath='',parentData,parentDataProperty,rootData=data,dynamicAnchors={}}={}){return [data,instancePath,rootData];}`;

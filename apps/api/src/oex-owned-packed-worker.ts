@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Inactive fixed-child ABI. Manager must own the inherited handles, independently
 // authorize the receipt and retain uncertain stages; this worker never publishes.
 import {closeSync,fstatSync,readSync,writeSync} from 'node:fs';

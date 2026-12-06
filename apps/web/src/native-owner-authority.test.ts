@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {NativeOwnerAuthorityGate} from './native-owner-authority';
 const session={tenantId:'tenant',userId:'owner',role:'artist',csrfToken:'csrf',expiresAt:'2099-01-01T00:00:00Z'};

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {validateSpatialProgram,type SpatialProgram,type SpatialScope,type SpatialValidation} from './scripting.js';
 export const SPATIAL_NAMESPACE='org.exhibitos.runtime/spatial-scripting';
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);

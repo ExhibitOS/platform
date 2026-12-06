@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Explicit integration test against the independently built, pinned artifact.
 import test from 'node:test';
 import assert from 'node:assert/strict';

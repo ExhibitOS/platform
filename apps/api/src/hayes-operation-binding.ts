@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // A validated binding is data, not authority or a worker-drain receipt. The
 // caller must authenticate the native session and recheck the DB lease, owner,
 // rights and artwork revision before use and again before any commit.

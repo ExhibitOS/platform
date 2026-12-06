@@ -1,5 +1,5 @@
 import {assertWorkspaceImportKind} from './workspace-material-output.ts';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {NativeOexDiagnostic} from './native-oex-diagnostic.ts';
 import {lstat,realpath} from 'node:fs/promises';
 import {dirname,join} from 'node:path';

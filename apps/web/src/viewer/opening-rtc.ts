@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 export interface VoicePeer {id:string;voice:boolean;muted:boolean;connected:boolean}
 export interface VoiceStats {peers:number;microphone:boolean;requesting:boolean;connected:number;receivedBytes:number;sentBytes:number;message:string}
 interface Peer {pc:RTCPeerConnection;audio:HTMLAudioElement;making:boolean;ignore:boolean;polite:boolean;generation:number;ice:RTCIceCandidateInit[];signals:Promise<void>;pending:number}

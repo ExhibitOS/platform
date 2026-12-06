@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,test} from 'vitest';
 import type {Artwork} from '@exhibitos/spec';
 import {LOD_NAMESPACE,NEAR_TEXTURE_PAIR_PROFILE} from '@exhibitos/studio-contract';

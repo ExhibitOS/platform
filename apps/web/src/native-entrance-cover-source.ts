@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {freezeCanonical,MAX_COVER_BYTES,spaceStillFor,validateSpaceStillInventory} from '@exhibitos/studio-contract';
 import type {NativeViewportFrame} from './native-viewport-protocol';
 import type {EntranceCoverSource} from './EntranceCover';

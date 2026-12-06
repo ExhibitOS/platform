@@ -1,7 +1,7 @@
 import {writeOex,readOex} from '@exhibitos/spec';
 import {projectPublication} from './publication.ts';
 import {portableOexSnapshot} from './oex.ts';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {randomUUID} from 'node:crypto';
 import {expect,it,vi} from 'vitest';
 import type {PoolClient} from 'pg';

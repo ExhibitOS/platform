@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {resolveViewerBudgetPolicy,selectViewerBudgetProfile} from '@exhibitos/studio-contract';
 import {selectedDeviceBudget,type DeviceBudget} from './loading';
 import {sceneTriangleLimit,SCENE_DRAW_LIMIT} from '../workspace-furnishing/scene-cost';

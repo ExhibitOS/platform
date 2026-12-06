@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Isolated SQL/API/output evidence; this is not a device or listening test.
 import test from 'node:test';
 import assert from 'node:assert/strict';

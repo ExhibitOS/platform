@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual} from 'node:util';
 import type {Exhibition} from '@exhibitos/spec';
 import {WORKSPACE_FURNISHING_NAMESPACE,frameImageContactFit,validateWorkspaceFurnishings,type FrameImageFit,type WorkspaceFrameAttachment,type WorkspaceFurnishingDescriptor,type WorkspaceFurnishings} from '@exhibitos/studio-contract';

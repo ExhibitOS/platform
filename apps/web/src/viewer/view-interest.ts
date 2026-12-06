@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Shared soft working-set preference. Lower ranks matter more; none grants
  * authority, changes an asset's allowed tier, or creates an allocation pin. */
 export type ViewInterest={visible:boolean;next:boolean;recent:boolean;connected:boolean;distance:number;shadow?:boolean};

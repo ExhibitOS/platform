@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Separate inherited owner connection. Handshake alone is not DB authority,
 // operation admission, worker drain or stage disposition.
 import {closeSync,fstatSync} from 'node:fs';

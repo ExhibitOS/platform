@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {createHash,randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
 import {WORKSPACE_FURNISHING_THUMBNAIL_PROFILE as profile,FURNISHING_THUMBNAIL_RECIPE_ID as recipeId,FURNISHING_THUMBNAIL_TOOL_ID as toolId,parseFurnishingThumbnailSubmit,parseFurnishingThumbnailSelection,parseFurnishingThumbnailRenderRequest,parseFurnishingThumbnailReceipt,createFurnishingThumbnailReceipt,furnishingThumbnailCanonicalHash,furnishingThumbnailPngDescriptor} from './workspace-furnishing-thumbnail-contract.ts';

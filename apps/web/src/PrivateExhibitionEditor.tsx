@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useCallback,useEffect,useId,useMemo,useRef,useState,type ComponentProps} from 'react';
 import {Vector3,Quaternion} from 'three';
 import type {Artwork} from '@exhibitos/spec';

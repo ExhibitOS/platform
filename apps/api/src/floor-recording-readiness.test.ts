@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFile} from 'node:fs/promises';
 import {FOOTSTEP_RESOURCE_NAMESPACE, footstepResourcesFor} from '@exhibitos/spec/footstep-resources';
 import {applyRecordedFloorCommand,EXPERIENCE_NAMESPACE,experienceFor,validateViewerExperience} from '@exhibitos/studio-contract';

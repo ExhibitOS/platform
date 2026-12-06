@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Source-only sequencing cases. Mock owners/Auth/Studio are NOT actual native
 // claim, PostgreSQL COMMIT, workspace-fence or Manager Session evidence.
 import Fastify,{type FastifyRequest} from 'fastify';

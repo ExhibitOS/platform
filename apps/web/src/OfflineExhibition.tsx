@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useEffect,useRef,useState} from 'react';
 import {MAX_FREEZE_BYTES,verifyFreezeBundle,freezeCanonical,spaceStillFor,type FreezeBundle} from '@exhibitos/studio-contract';
 import {PublicPublication} from './PublicPublication';

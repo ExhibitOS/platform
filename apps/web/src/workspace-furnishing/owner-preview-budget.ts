@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** One instance per scene. It caps aggregate geometry and coalesces checks only
  * within the same authority scope; an interrupted decoder keeps its byte hold. */
 export class OwnerPreviewBudget {

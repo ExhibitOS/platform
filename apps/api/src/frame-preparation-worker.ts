@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {prepareExactFrame} from './frame-preparation.ts';
 import {MAX_INFO_STAND_SOURCE_BYTES,prepareLegacyInfoStand} from './info-stand-preparation.ts';
 import {MAX_BENCH_PREPARATION_SOURCE_BYTES,prepareBenchBaseColor} from './bench-basecolor-preparation.ts';

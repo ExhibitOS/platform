@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Fixed app-contained maintenance entry; the owning Manager supplies a private
 // per-job budget after retaining its root/profile fences and quiescing writers.
 import {pathToFileURL} from 'node:url';

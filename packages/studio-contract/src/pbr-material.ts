@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** The existing studio material scalar rules, shared by full and partial assignments. */
 export interface PbrMaterial { color:string; roughness:number; metalness:number }
 export const DEFAULT_MATERIAL:Readonly<PbrMaterial>=Object.freeze({color:'#f4f1e8',roughness:.8,metalness:0});

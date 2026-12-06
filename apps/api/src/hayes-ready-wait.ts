@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Framing wait only. It does not parse a ready message or issue authority.
  * The native frame reader retains its independent five-second partial-frame
  * timeout. Only the caller's trusted absolute operation deadline controls idle.

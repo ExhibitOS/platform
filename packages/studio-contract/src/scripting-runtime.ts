@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { validateSpatialProgram, validateSpatialEvent } from './scripting.js';
 import type { SpatialProgram, SpatialScope, SpatialEvent, SpatialAction } from './scripting.js';
 export interface SpatialClock { elapsedMs:number; wallUtcMs:number }

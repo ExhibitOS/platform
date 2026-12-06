@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { FREEZE_VERSION, MAX_FREEZE_BYTES, MAX_RUNTIME_BYTES, MAX_OFFLINE_SECONDS, freezeCanonical, freezeFileMime, type FreezeBundle, type FreezeManifest, type OfflineGrant } from './freeze.js';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const hex = /^[a-f0-9]{64}$/;

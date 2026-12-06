@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it,vi} from 'vitest';
 import {createPublicThumbnailCache,decodePublicThumbnail,publicThumbnailReserve} from './public-thumbnail';
 function header(w:number,h:number){const b=new ArrayBuffer(33),v=new DataView(b);[137,80,78,71,13,10,26,10].forEach((x,i)=>v.setUint8(i,x));v.setUint32(8,13);v.setUint32(12,0x49484452);v.setUint32(16,w);v.setUint32(20,h);return b;}

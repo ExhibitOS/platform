@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Experimental offline composition only. This entry has no production deployment route.
 import {createHash} from 'node:crypto';
 import {lstat,mkdtemp,open,readFile,realpath,rename,rm,unlink,writeFile} from 'node:fs/promises';

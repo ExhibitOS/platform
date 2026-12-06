@@ -2,7 +2,7 @@ import {downsampleCompactTexture} from './oam-original-preparation.ts';
 import {decodePngPixels} from "./png-pixels.ts";
 import {embeddedBasisPairs, ordinaryPngRoleSet, pbrTextureBinding, pbrTextureIsLinear} from '@exhibitos/studio-contract';
 import type {PbrTextureRole} from '@exhibitos/studio-contract';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Bounded compatibility check for an explicitly approved textured pair.
  * Format/PNG decoding remains the isolated validation worker's responsibility.
  * This checks retained geometry/texture relationships, not physical error or permission. */

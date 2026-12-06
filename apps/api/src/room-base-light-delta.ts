@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Exhibition} from '@exhibitos/spec';
 import {isDeepStrictEqual} from 'node:util';
 import {addRoomSupplementalCeilingFill,applyLightObjectCommand,assertRoomEnvelopeContentsAgainstBaseline,ensureOrdinaryRoomBaseLight,lightDetailsFor,reflowRoomBaseLight,resizeRoomEnvelope,roomBaseLight,roomSupplementalCeilingFill,ROOM_CEILING_FILL_PROFILE,ROOM_CEILING_FILL_DEFAULT_PROFILE,ROOM_CEILING_FILL_ROOM_LOCAL_PROFILE,ROOM_LOCAL_SPACE_LIGHTING_MODE,spaceLightingFor,TEMPLATE_NAMESPACE} from '@exhibitos/studio-contract';

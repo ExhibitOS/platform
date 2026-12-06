@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork} from '@exhibitos/spec';
 export const DISPLAY_POLICY_NAMESPACE='org.exhibitos.viewer/display-policy';
 export interface ApprovedDemoDisplayPolicy {version:1;profile:'approved-open-access-demo-v1';approvalId:string;sourceAssetSha256:string;rightsEvidenceSha256:string}

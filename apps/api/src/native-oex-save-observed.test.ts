@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {parseNativeOexSaveObserved} from './native-oex-save-observed.ts';
 it('correlates canonical v3 save observation and rejects cross-operation frames',()=>{

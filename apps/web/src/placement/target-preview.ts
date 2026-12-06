@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {Artwork,Exhibition} from '@exhibitos/spec';
 import {artifactBounds,artifactCorners,freezeCanonical} from '@exhibitos/studio-contract';
 import {Matrix4,Quaternion,Vector3} from 'three';

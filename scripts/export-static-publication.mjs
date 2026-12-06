@@ -2,7 +2,7 @@ import {publicResourcesFor} from '../apps/web/src/workspace-material-resources.m
 import {openWorkspaceMaterialBatch} from '../apps/web/src/workspace-material-batch.mjs';
 import {WORKSPACE_MATERIAL_NAMESPACE,packageWorkspaceMaterialManifest} from '@exhibitos/spec/workspace-material';
 import {publicWorkspaceMaterialRights} from '../apps/web/src/workspace-material-public-rights.mjs';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import { createHash,randomUUID } from "node:crypto";
 import { open,lstat,mkdir,readdir,readFile,rename,writeFile,rm,mkdtemp,copyFile } from "node:fs/promises";
 import { constants } from "node:fs";

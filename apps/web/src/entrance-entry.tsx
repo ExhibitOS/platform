@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {useCallback,useEffect,useRef,useState,type CSSProperties,type RefObject} from 'react';
 import type {EntranceTransitionEffect} from '@exhibitos/studio-contract';
 import {EntryProgress,type EntryDownloadProgress} from './EntryProgress';

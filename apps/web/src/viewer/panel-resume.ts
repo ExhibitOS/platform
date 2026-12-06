@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type { WalkingPauseReason } from "./navigation-input";
 
 // Temporary panel obstruction clears on last close. Explicit stops retain their own

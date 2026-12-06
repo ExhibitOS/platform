@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {nativeDetailPipe} from './native-detail-pipe.mjs';
 import {nativeDetailControl} from './native-detail-control.mjs';
 import {isAbsolute} from 'node:path';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {readFile} from 'node:fs/promises';import type {PoolClient} from 'pg';import {expect,it,vi} from 'vitest';
 import type {Session} from './auth.ts';import {prepareWorkspaceOexTerminalProof} from './workspace-oex-terminal-proof.ts';import {storeWorkspaceOexTerminalProof} from './workspace-oex-terminal-storage.ts';
 const f=JSON.parse(await readFile(new URL('../test-fixtures/workspace-oex-terminal-v1.json',import.meta.url),'utf8')) as {scope:Parameters<typeof prepareWorkspaceOexTerminalProof>[0];result:unknown;proofUtf8:string;resultUtf8:string};

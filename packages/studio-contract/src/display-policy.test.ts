@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {test,expect} from 'vitest';
 import type {Artwork} from '@exhibitos/spec';
 import {DISPLAY_POLICY_NAMESPACE as N,validateArtworkDisplayPolicy,artworkDisplayPolicy} from './display-policy.js';

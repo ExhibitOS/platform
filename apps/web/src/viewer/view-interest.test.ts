@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {AssetScheduler,MemoryAssetCache,ArtworkAttention,detailDemand,nearbyPreparation,DetailTransition,minimumDetailPending} from './loading';
 import {optionalResidentRetryReady,retainGalleryDetail,galleryDetailChoice,viewInterestRank,viewQueuePriority,viewAttentionEligible,actualViewAttentionEligible,coldArtworkWorkDecision,hasViewDemand,ownedWallFullPromotion,planDecodedReclamation,type ColdArtworkWork,type DecodedReclamationRow,type ViewInterest} from './view-interest';

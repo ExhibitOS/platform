@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {expect,it} from 'vitest';
 import {DISPLAY_POLICY_NAMESPACE} from '@exhibitos/studio-contract';
 import {syntheticArtwork} from '../../web/src/placement/model.ts';

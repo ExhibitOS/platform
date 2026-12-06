@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {fileURLToPath} from 'node:url';
 import {execFile,type ChildProcess} from 'node:child_process';
 import {ApiError} from './api-error.ts';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import type {AssetPeakBudget} from '../viewer/loading';
 import type {OwnerPreviewBudget} from './owner-preview-budget';
 

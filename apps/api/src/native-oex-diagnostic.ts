@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Fresh-isolated validation diagnostics only. Values are fixed allowlists;
  * never print raw errors, paths, IDs, tokens, input bytes or DB messages.
  * Stages and channel state are local observations, not peer receipt, durable

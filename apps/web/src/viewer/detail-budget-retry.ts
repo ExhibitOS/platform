@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 /** Wait until material loading and its deferred replay have settled before
  * transferring the shared detail view away from the fallback owner. */
 export function detailBudgetRetryReady(input:{floorSettled:boolean;surfaceSettled:boolean;deferred:number;active:number;queued:number;pending:boolean;candidate:boolean;used:number;sceneCap:number;reservation:number;transitionCap:number}){

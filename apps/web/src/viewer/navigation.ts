@@ -1,6 +1,6 @@
 import {FURNISHING_COLLISION_MESH_LIMITS,type MountedFurnishingCollision} from './furnishing-collision-mesh';
 import {surfacePanels as wallCollisionPanels,wallFinishesFor,architecturalSolids} from '@exhibitos/studio-contract';
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 import {furnishingWalkingCollisionLookup,artifactCorners,validateArtworkWalkingProfile,resolveInstallations,benchesFor,benchSolids,builtInStoolSolids,presentationFor} from "@exhibitos/studio-contract";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { buildNavigationMesh, findNavigationPath, type NavigationMesh } from "./navigation-mesh";
