@@ -131,13 +131,9 @@ export async function observeOwnedOrdinaryShadowStage({stage,receipt,owner,chann
   value.runtimeGeneration===runtimeGeneration&&value.baseManifestSha256===baseManifestSha256;
  const receive=async(value,limit)=>{
   check();
-  const raw=await exchange(value,limit);
-  try{
-   if(!Buffer.isBuffer(raw)||!positive(raw.length,limit))throw invalid();
-   const value=parseStaticJson(raw,limit);
-   check();
-   return value;
-  }finally{raw?.fill(0);}
+  const reply=await exchange(value,limit);
+  check();
+  return reply;
  };
 
  check();

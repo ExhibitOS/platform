@@ -57,9 +57,9 @@ export async function runNativeOrdinaryBakeExport({origin,publicationId,runtimeR
      receipt.indexSha256!==base.source.indexSha256)throw invalid();
   const identity={version:1,jobId:owner.jobId,manifestSha256:receipt.manifestSha256};
   const matches=(value,kind)=>value?.kind===kind&&Object.entries(identity).every(([key,expected])=>value[key]===expected);
-  const ack=await bounded(30000,async()=>parse(await channel.exchange({...identity,kind:'staged'},1024),1024));
+  const ack=await bounded(30000,()=>channel.exchange({...identity,kind:'staged'},1024));
   if(!exact(ack,stageKeys)||!matches(ack,'verified-staging'))throw invalid();
-  const final=await bounded(30000,async()=>parse(await channel.exchange({...identity,kind:'awaiting-authority'},1024),1024));
+  const final=await bounded(30000,()=>channel.exchange({...identity,kind:'awaiting-authority'},1024,true));
   if(!exact(final,[...stageKeys,'runtimeGeneration','reservationId','indexSha256','bodySha256','settlement'])||
      !matches(final,'authority-settled')||final.runtimeGeneration!==owner.runtimeGeneration||final.reservationId!==owner.reservationId||
      final.indexSha256!==base.source.indexSha256||final.bodySha256!==base.source.bodySha256||final.settlement!=='complete')throw invalid();
