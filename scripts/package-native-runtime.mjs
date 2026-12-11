@@ -884,9 +884,9 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
   await assertNativeStaticResources(join(source,'apps/web/dist-static'));
   const furnishingsRelease=defaultFurnishingsRoot===undefined?undefined:await checkedDefaultFurnishingsRoot(defaultFurnishingsRoot);
   const currentFurnishings = isDefaultRelease(furnishingsRelease,['1.21.0']);
-  // Both reviewed compositions pin the same Spec archive; their resource
+  // The reviewed compositions pin the same Spec archive; their resource
   // qualification and owner capabilities are still independently checked.
-  const pinCurrentSpec40 = Boolean(indirectInputs || floorMarker);
+  const pinCurrentSpec40 = Boolean(indirectInputs || floorMarker || ordinaryBakeInputs);
   if (pinCurrentSpec40) {
     assertReviewedCurrentOexSpec40(await lockedOexSpec(source), freshOexValidation, currentFurnishings);
     const specArchive = join(source, ROOM_INDIRECT_OEX_SPEC_PATH);
