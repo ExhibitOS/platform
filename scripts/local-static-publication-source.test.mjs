@@ -81,6 +81,15 @@ test('ordinary bake stage requires a held root and exact view-only source',async
  const wrong=await writeManifest({...manifest,files:[...manifest.files,
   {path:reserved.path,bytes:reserved.bytes,sha256:reserved.sha256}]});
  await run(wrong,'await assert.rejects(verifiedOrdinaryBaseStage(pins),/REFRESH_SOURCE_INVALID/);');
+ await rm(join(root,'Local-Static-Shadow'),{recursive:true});
+ for(const path of ['Studio.html','studio.html/entry.js']){
+  if(path.includes('/'))await mkdir(join(root,'studio.html'));
+  const {body,...row}=member(path,Buffer.from('editor'));
+  await writeFile(join(root,path),body);
+  const editor=await writeManifest({...manifest,files:[...manifest.files,row]});
+  await run(editor,'await assert.rejects(verifiedOrdinaryBaseStage(pins),/REFRESH_SOURCE_INVALID/);');
+  await rm(join(root,path.split('/')[0]),{recursive:true,force:true});
+ }
 });
 
 test('content equality rejects changed and unclassified paths while allowing shell changes',()=>{const entries=new Map([['static-publication-index.json',{bytes:1,sha256:'a'}],['data/x.bin',{bytes:2,sha256:'b'}],['index.html',{bytes:1,sha256:'old'}]]);const generated=[{path:'static-publication-index.json',bytes:1,sha256:'a'},{path:'data/x.bin',bytes:2,sha256:'b'},{path:'index.html',bytes:10,sha256:'new'}];assert.doesNotThrow(()=>assertSamePublicationContent(entries,generated));assert.throws(()=>assertSamePublicationContent(entries,generated.map(x=>x.path==='data/x.bin'?{...x,sha256:'c'}:x)),/REFRESH_CONTENT_CHANGED/);assert.throws(()=>assertSamePublicationContent(entries,[...generated,{path:'unknown/artwork.bin',bytes:1,sha256:'x'}]),/REFRESH_CONTENT_UNCLASSIFIED/);});

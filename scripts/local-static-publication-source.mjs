@@ -66,8 +66,12 @@ export async function localStaticPublicationSource(request,{cancelled=()=>false}
 const uint64=value=>typeof value==='string'&&/^[1-9][0-9]{0,19}$/.test(value)&&BigInt(value)<=0xffffffffffffffffn;
 const exactKeys=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&
  Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
-// Paths have passed the ASCII-only safe check before applying this reservation.
-const reservedShadowPath=path=>path.split('/',1)[0].toLowerCase()===shadowNamespace;
+// This stage must not already contain companions or a private editor entry.
+// Check the first component after validating the path, including directories.
+const reservedOrdinaryPath=path=>{
+ const first=path.split('/',1)[0].toLowerCase();
+ return first===shadowNamespace||first==='studio.html';
+};
 
 /** Reusable admission for the exact Native-borrowed cwd before reads or writes. */
 export function ordinaryStageRootGuard(rootIdentity,{cancelled=()=>false}={}){
@@ -98,7 +102,7 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
      ![sourceManifestSha256,indexSha256,revisionSha256].every(value=>typeof value==='string'&&sha.test(value)))fail();
  const checkRoot=ordinaryStageRootGuard(rootIdentity,{cancelled});
  const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
- const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedShadowPath);
+ const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedOrdinaryPath);
  const {entries,read,manifestBytes}=await verifyBase();
  const source=await ordinaryViewOnlySource(entries,read,basePins);
  await checkRoot();
@@ -134,7 +138,7 @@ export function ordinaryBaseShadowPlanSource(stage){
 }
 
 async function ordinaryViewOnlySource(entries,read,{publicationId,revisionSha256,indexSha256}){
- if(!entries.has('index.html')||entries.has('studio.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
+ if(!entries.has('index.html')||entries.get('static-publication-index.json').bytes>1024*1024)fail();
  let bodySha256;
  try{
   const index=JSON.parse(await read('static-publication-index.json'));
