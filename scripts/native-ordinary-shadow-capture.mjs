@@ -112,7 +112,7 @@ const capturePlan=plan=>Object.fromEntries(capturePlanKeys.map(name=>[name,plan[
 export async function observeOwnedOrdinaryShadowStage({stage,receipt,owner,channel,signal}){
  const base=ordinaryBaseShadowPlanSource(stage);
  const {jobId,runtimeGeneration,publicationId,revisionSha256,runtimeManifestSha256,rendererSha256,planner}=owner;
- const {read,send,sendBytes}=channel;
+ const {exchange,readResources,send,sendBytes}=channel;
  if(![jobId,runtimeGeneration,publicationId].every(uuid)||
     ![revisionSha256,runtimeManifestSha256,rendererSha256].every(sha)||
     !exact(planner,['bytes','sha256','sharedStageBytes','sharedStageSha256'])||
@@ -129,9 +129,9 @@ export async function observeOwnedOrdinaryShadowStage({stage,receipt,owner,chann
  const baseKeys=['version','kind','jobId','runtimeGeneration','baseManifestSha256'];
  const sameJob=(value,kind)=>value?.version===1&&value.kind===kind&&value.jobId===jobId&&
   value.runtimeGeneration===runtimeGeneration&&value.baseManifestSha256===baseManifestSha256;
- const receive=async limit=>{
+ const receive=async(value,limit)=>{
   check();
-  const raw=await read(limit);
+  const raw=await exchange(value,limit);
   try{
    if(!Buffer.isBuffer(raw)||!positive(raw.length,limit))throw invalid();
    const value=parseStaticJson(raw,limit);
@@ -141,8 +141,7 @@ export async function observeOwnedOrdinaryShadowStage({stage,receipt,owner,chann
  };
 
  check();
- await send({...context,kind:'base',receipt,source:base.source});
- const ack=await receive(CONTROL);
+ const ack=await receive({...context,kind:'base',receipt,source:base.source},CONTROL);
  if(!sameJob(ack,'verified-base')||!exact(ack,baseKeys))throw invalid();
 
  const rawPlan=await independentlyPlan(stage,planner,signal);
@@ -163,35 +162,28 @@ export async function observeOwnedOrdinaryShadowStage({stage,receipt,owner,chann
  try{check();observer=await openNativeOrdinaryShadowObserver(stage,renderer,signal);}
  finally{renderer.bytes.fill(0);}
  try{
-  await send({...context,kind:'observe',baseManifestSha256,origin:observer.origin,cookie:observer.cookie});
-  const retire=await receive(CONTROL);
+  const retire=await receive({...context,kind:'observe',baseManifestSha256,origin:observer.origin,cookie:observer.cookie},CONTROL);
   if(!sameJob(retire,'retire-observer')||!exact(retire,baseKeys))throw invalid();
  }finally{await observer.retire();}
  check();
  await base.revalidate();
  check();
- await send({...context,kind:'observer-retired',baseManifestSha256});
- const returned=await receive(METADATA);
+ const returned=await receive({...context,kind:'observer-retired',baseManifestSha256},METADATA);
  if(!sameJob(returned,'settled')||!sameSource(returned.source,base.source))throw invalid();
  const settledKeys=[...baseKeys,'source','status'];
  const observationBase={source:base.source,manifestSha256:baseManifestSha256};
- if(returned.status==='absent'&&exact(returned,settledKeys)){
-  return {observation:{...observationBase,status:'absent',resources:[]},close(){}};
- }
  if(returned.status!=='complete'||returned.settlementVersion!==1||
     !exact(returned,[...settledKeys,'settlementVersion','plan','captures'])||
     freezeCanonical(returned.plan)!==expectedPlan)throw invalid();
- const owned=[];
+ const rows=settledCaptures(returned,baseManifestSha256,base.source);
+ const owned=await readResources({...context,kind:'settled-resources',baseManifestSha256},rows.map(row=>row.bytes));
  try{
-  const captures=[];
-  for(const {bytes,...row} of settledCaptures(returned,baseManifestSha256,base.source)){
-   check();
-   const pixels=await read(RESOURCE,bytes);
-   if(!Buffer.isBuffer(pixels))throw invalid();
-   owned.push(pixels);
-   if(pixels.length!==bytes)throw invalid();
-   captures.push({...row,source:base.source,manifestSha256:baseManifestSha256,pixels});
-  }
+  check();
+  const captures=rows.map(({bytes,...row},index)=>{
+   const pixels=owned[index];
+   if(!Buffer.isBuffer(pixels)||pixels.length!==bytes)throw invalid();
+   return {...row,...observationBase,pixels};
+  });
   const settlement=await encodeOrdinaryStaticShadowSettlement(returned.plan,captures,current);
   if(!settlement)throw invalid();
   if(!current()){settlement.close();throw invalid();}
