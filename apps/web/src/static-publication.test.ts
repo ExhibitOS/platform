@@ -33,11 +33,12 @@ beforeEach(()=>{
 afterEach(()=>vi.unstubAllGlobals());
 
 it.each(['source','optional bake'] as const)('restarts one abandoned %s bootstrap on a persisted return',async phase=>{
-  const abandoned=Promise.withResolvers<typeof publication>();
-  if(phase==='source')hooks.load.mockReturnValueOnce(abandoned.promise);
+  let finishAbandoned!:(value:typeof publication)=>void;
+  const abandoned=new Promise<typeof publication>(resolve=>{finishAbandoned=resolve;});
+  if(phase==='source')hooks.load.mockReturnValueOnce(abandoned);
   else{
     hooks.companions.mockReturnValueOnce({});
-    hooks.prepare.mockReturnValueOnce(abandoned.promise);
+    hooks.prepare.mockReturnValueOnce(abandoned);
   }
   await import('./static-publication');
   if(phase==='optional bake')await vi.waitFor(()=>expect(hooks.prepare).toHaveBeenCalledOnce());
@@ -48,8 +49,8 @@ it.each(['source','optional bake'] as const)('restarts one abandoned %s bootstra
   transition('pageshow',true);
   transition('pageshow',true);
   await vi.waitFor(()=>expect(mounted()).toBe(1));
-  abandoned.resolve(publication);
-  await abandoned.promise;
+  finishAbandoned(publication);
+  await abandoned;
   expect(hooks.load).toHaveBeenCalledTimes(2);
   expect(mounted()).toBe(1);
 });
