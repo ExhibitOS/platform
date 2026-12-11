@@ -56,8 +56,8 @@ test('ordinary bake stage requires a held root and exact view-only source',async
  const run=async (pins,checks)=>promisify(execFile)(process.execPath,[
   '--input-type=module','--eval',`
    import assert from 'node:assert/strict';
-   import {writeFile} from 'node:fs/promises';
-   import {verifiedOrdinaryBaseStage,ordinaryBaseShadowPlanSource} from ${JSON.stringify(moduleUrl)};
+   import {readdir,readFile,writeFile} from 'node:fs/promises';
+   import {verifiedOrdinaryBaseStage,ordinaryBaseShadowPlanSource,finalizeOrdinaryStaticShadowStage} from ${JSON.stringify(moduleUrl)};
    const pins=JSON.parse(process.argv[1]);
    ${checks}
   `,JSON.stringify(pins),
@@ -75,6 +75,25 @@ test('ordinary bake stage requires a held root and exact view-only source',async
   await assert.rejects(stage.revalidate(),/REFRESH_SOURCE_INVALID/);
  `);
  await writeFile(join(root,html.path),html.body);
+ await run(pins,`
+  const stage=await verifiedOrdinaryBaseStage(pins);
+  const readScope=ordinaryBaseShadowPlanSource(stage);
+  const before=await readFile('static-export-manifest.json');
+  let taken=false;
+  let retired=false;
+  const prepared={status:'ready',base:{source:stage.source,manifestSha256:stage.manifestSha256},
+   take(){assert.equal(taken,false);taken=true;return {status:'absent'};},
+   retire(){retired=true;},
+  };
+  const result=await finalizeOrdinaryStaticShadowStage(stage,prepared,()=>true);
+  assert.equal(result.status,'absent');
+  assert.equal(result.manifestSha256,pins.sourceManifestSha256);
+  assert.equal(readScope.current(),false);
+  assert.deepEqual(await readFile('static-export-manifest.json'),before);
+  assert.equal((await readdir('.')).includes('local-static-shadow'),false);
+  assert.equal(taken&&retired,true);
+  await assert.rejects(finalizeOrdinaryStaticShadowStage(stage,prepared,()=>true),/REFRESH_SOURCE_INVALID/);
+ `);
  const reserved=member('Local-Static-Shadow/old.json',Buffer.from('{}'));
  await mkdir(join(root,'Local-Static-Shadow'));
  await writeFile(join(root,reserved.path),reserved.body);

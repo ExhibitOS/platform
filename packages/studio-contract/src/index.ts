@@ -312,3 +312,5 @@ export * from './static-shadow-bake.js';
 export * from './static-shadow-spot-coverage.js';
 export * from './static-shadow-spot-projection.js';
 export * from './static-shadow-sampling-policy.js';
+export * from './ordinary-static-shadow-producer.js';
+export * from './ordinary-static-shadow-settlement.js';

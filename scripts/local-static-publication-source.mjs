@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
-import {open,lstat,readdir} from 'node:fs/promises';
+import {open,lstat,mkdir,readdir,rename,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -40,7 +40,7 @@ async function publicationManifest({sourceManifestSha256,indexSha256,publication
   if(bytes.length!==entry.bytes||digest(bytes)!==entry.sha256)fail();
   return bytes;
  };
- return {entries,read,manifestBytes};
+ return {entries,read,manifest,manifestBytes,total};
 }
 
 async function verifyTree(root,pins,cancelled,checkRoot,rejectPath){
@@ -103,7 +103,7 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
  const checkRoot=ordinaryStageRootGuard(rootIdentity,{cancelled});
  const basePins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
  const verifyBase=()=>verifyTree('.',basePins,cancelled,checkRoot,reservedOrdinaryPath);
- const {entries,read,manifestBytes}=await verifyBase();
+ const {entries,read,manifest,manifestBytes,total}=await verifyBase();
  const source=await ordinaryViewOnlySource(entries,read,basePins);
  await checkRoot();
  // Exact manifest equality also preserves the checked index/body join. This
@@ -124,15 +124,15 @@ export async function verifiedOrdinaryBaseStage(request,{cancelled=()=>false}={}
   entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),
   read,
  });
- baseStages.set(stage,{checkRoot,cancelled});
+ baseStages.set(stage,{manifest,manifestBytes,total,basePins,checkRoot,cancelled,claimed:false});
  return stage;
 }
 
 /** Read-only capabilities for the exact existing Worker stage object. */
 export function ordinaryBaseShadowPlanSource(stage){
  const base=baseStages.get(stage);
- if(!base||base.cancelled())fail();
- const current=()=>!base.cancelled();
+ if(!base||base.claimed||base.cancelled())fail();
+ const current=()=>!base.claimed&&!base.cancelled();
  return Object.freeze({source:stage.source,manifestSha256:stage.manifestSha256,current,
   checkRoot:base.checkRoot,read:stage.read,readManifest:stage.readManifest,revalidate:stage.revalidate});
 }
@@ -151,6 +151,131 @@ async function ordinaryViewOnlySource(entries,read,{publicationId,revisionSha256
   bodySha256=member.sha256;
  }catch(error){if(error.message==='REFRESH_CANCELLED')throw error;fail();}
  return Object.freeze({publicationId,revisionSha256,indexSha256,bodySha256});
+}
+
+const sameSource=(a,b)=>b&&a.publicationId===b.publicationId&&a.revisionSha256===b.revisionSha256&&
+ a.indexSha256===b.indexSha256&&a.bodySha256===b.bodySha256;
+
+function shadowResources(source,descriptor){
+ const expected=new Map();
+ if(!sameSource(source,descriptor?.source)||!Array.isArray(descriptor.variants))fail();
+ for(const variant of descriptor.variants){
+  if(!Array.isArray(variant?.projections))fail();
+  for(const projection of variant.projections){
+   const resource=projection?.resource;
+   if(typeof resource?.sha256!=='string'||!sha.test(resource.sha256)||
+      !Number.isSafeInteger(resource.bytes)||resource.bytes<=0||resource.bytes>fileLimit||
+      (expected.has(resource.sha256)&&expected.get(resource.sha256)!==resource.bytes))fail();
+   expected.set(resource.sha256,resource.bytes);
+  }
+ }
+ return expected;
+}
+
+/** Consume the same-job producer release to plan only an ordinary final
+ * manifest and its newly owned private members. The writer still owns stage
+ * mutation, final verification, cancellation and exclusive commit.
+ */
+export function planOrdinaryStaticShadowCompanions(stage,preparation){
+ const base=baseStages.get(stage);
+ if(!base||preparation?.status!=='ready')fail();
+ if(preparation.base?.manifestSha256!==stage.manifestSha256||!sameSource(stage.source,preparation.base.source)){
+  preparation.retire();
+  fail();
+ }
+ const release=preparation.take();
+ if(release?.status==='absent')return {status:'absent'};
+ if(release?.status!=='complete'||typeof release.canonicalBake!=='string'||
+    !Array.isArray(release.resources)||!release.resources.length||
+    // Keep one manifest file within the ordinary overall entry limit.
+    base.manifest.files.length+release.resources.length+1>=entryLimit)fail();
+ const descriptorSize=Buffer.byteLength(release.canonicalBake);
+ if(!descriptorSize||descriptorSize>fileLimit)fail();
+ let descriptor;try{descriptor=JSON.parse(release.canonicalBake);}catch{fail();}
+ const expected=shadowResources(stage.source,descriptor);
+ if(expected.size!==release.resources.length)fail();
+
+ let total=base.total+descriptorSize;
+ const resources=new Map();
+ for(const {sha256,data} of release.resources){
+  if(typeof sha256!=='string'||!sha.test(sha256)||resources.has(sha256)||
+     !(data instanceof Uint8Array)||!data.byteLength||data.byteLength>fileLimit||
+     expected.get(sha256)!==data.byteLength)fail();
+  total+=data.byteLength;
+  if(total>totalLimit||digest(data)!==sha256)fail();
+  resources.set(sha256,data);
+ }
+ const descriptorBytes=Buffer.from(release.canonicalBake);
+ const descriptorSha256=digest(descriptorBytes);
+ const companions=[
+  {path:`${shadowNamespace}/${descriptorSha256}.json`,bytes:descriptorSize,sha256:descriptorSha256,data:descriptorBytes},
+  ...[...resources.keys()].sort().map(sha256=>{
+   const data=resources.get(sha256);
+   return {path:`${shadowNamespace}/${sha256}.bin`,bytes:data.byteLength,sha256,data};
+  }),
+ ];
+
+ // The ordinary exporter emits compact JSON ending in its files array.
+ // Extend only that array so every original manifest row keeps its exact bytes.
+ const {manifest,manifestBytes}=base;
+ if(!manifest.files.length||Object.keys(manifest).at(-1)!=='files'||
+    !manifestBytes.equals(Buffer.from(JSON.stringify(manifest))))fail();
+ const rows=companions.map(({path,bytes,sha256})=>({path,bytes,sha256}));
+ const suffix=Buffer.from(','+JSON.stringify(rows).slice(1)+'}');
+ const manifestSize=manifestBytes.length-2+suffix.length;
+ if(manifestSize>manifestLimit||total+manifestSize>totalLimit)fail();
+ const finalManifest=Buffer.concat([manifestBytes.subarray(0,-2),suffix],manifestSize);
+ return {status:'complete',baseManifestSha256:stage.manifestSha256,
+  companions,manifest:finalManifest,manifestSha256:digest(finalManifest)};
+}
+
+/** Finalize only the borrowed, unpublished ordinary stage. Once writing
+ * begins, an error invalidates the whole stage; the Native owner discards it.
+ */
+export async function finalizeOrdinaryStaticShadowStage(stage,preparation,current){
+ const base=baseStages.get(stage);
+ if(!base||base.claimed||typeof current!=='function')fail();
+ base.claimed=true;
+ const cancelled=()=>base.cancelled()||!current();
+ const check=async()=>{
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+  await base.checkRoot();
+  if(cancelled())throw Error('REFRESH_CANCELLED');
+ };
+ try{
+  await check();
+  await stage.revalidate();
+  await check();
+  const plan=planOrdinaryStaticShadowCompanions(stage,preparation);
+  const original={
+   baseManifestSha256:stage.manifestSha256,manifestSha256:stage.manifestSha256,
+   files:base.manifest.files.length+1,bytes:base.total+base.manifestBytes.length,
+  };
+  if(plan.status==='absent')return {status:'absent',...original};
+
+  await mkdir(shadowNamespace,{mode:0o700});
+  for(const entry of plan.companions){
+   await check();
+   await writeFile(entry.path,entry.data,{flag:'wx',mode:0o600});
+  }
+  // Keep the old manifest intact until the complete companion set is staged.
+  // The Native owner holds the only writer and discards this unpublished tree
+  // on any cancellation or error, including a failed final closure check.
+  const temporary=`${shadowNamespace}/manifest-${randomUUID()}.tmp`;
+  await check();
+  await writeFile(temporary,plan.manifest,{flag:'wx',mode:0o600});
+  await check();
+  await rename(temporary,'static-export-manifest.json');
+  const final=await verifyTree('.',{...base.basePins,sourceManifestSha256:plan.manifestSha256},cancelled,check);
+  if(!final.manifestBytes.equals(plan.manifest))fail();
+  await check();
+  return {
+   status:'complete',baseManifestSha256:stage.manifestSha256,manifestSha256:plan.manifestSha256,
+   files:final.entries.size+1,bytes:final.total+final.manifestBytes.length,
+  };
+ }finally{
+  preparation?.retire?.();
+ }
 }
 
 // The retained private-editor export is recognized only by its complete known
