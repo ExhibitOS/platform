@@ -665,12 +665,18 @@ async function startLocalRuntimeInner(environment, privateWorkspace, privateOwne
       nativeDetailContext=bindNativeDetailContext(nativeExportWorkspace,privateOwner.runtimeGeneration,ownerAbort.signal,isOwnerAvailable);
     }
     let nativeOrdinaryBakeContext;
-    if(pinnedPayload?.hasPath('platform/scripts/native-ordinary-bake-capability-v1.json')&&!selectedPhase&&!oexCleanupSelection){
+    const bakeAdmission=ordinaryAdmission?.fields;
+    const normalBakeAdmission=((privateOwner?.mode==='workspace-furnishing-036-initialize-v1'&&bakeAdmission?.admissionKind==='fresh-empty')||
+      (privateOwner?.mode==='workspace-furnishing-036-reopen-v1'&&bakeAdmission?.admissionKind==='clean-reopen'))&&
+      !bakeAdmission.restoreProof&&!bakeAdmission.carriedRestoreProof&&!selectedPhase&&!oexCleanupSelection&&!privateProbe&&!adoptionIsTargetOnly;
+    if(normalBakeAdmission&&pinnedPayload?.hasPath('platform/scripts/native-ordinary-bake-capability-v1.json')){
       if(!personal||environment.EXHIBITOS_RUNTIME_MODE!=='native'||!furnishingMode||!nativeExportWorkspace||
          !privateOwner||!ordinaryAdmission||!writerLease||ownerStopped||!ownerChannel?.isOpen())
         throw Error('NATIVE_ORDINARY_BAKE_CONFIGURATION');
       const {assertNativeOrdinaryBakeCapability}=await import('./native-ordinary-bake-capability.mjs');
       const {bindNativeOrdinaryBakeContext}=await import('../apps/api/dist/native-ordinary-bake-http.js');
+      assertIssuedFurnishingOrdinaryAdmission(ordinaryAdmission);
+      if(ordinaryAdmission.writer!==writerLease)throw Error('NATIVE_ORDINARY_BAKE_CONFIGURATION');
       await assertNativeOrdinaryBakeCapability(pinnedPayload);
       await writerLease.assertLive();
       const key=Buffer.from(privateOwner.secret,'hex');
