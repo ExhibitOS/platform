@@ -287,7 +287,7 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
     },
    },observed.plan);
   }finally{
-   try{observed.close();}
+   try{await observed.close();}
    catch(error){
     if(preparation?.status==='ready')preparation.retire();
     throw error;
