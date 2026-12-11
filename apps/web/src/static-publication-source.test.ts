@@ -8,7 +8,7 @@ import {fixtureURL,readOex} from '@exhibitos/spec';
 vi.mock('./drafts/example',()=>({newDraft:()=>({})}));
 vi.mock('./drafts/exhibition-validation.mjs',()=>({validateExhibition:()=>({valid:true})}));
 vi.mock('./drafts/validator',()=>({validateDraft:()=>({valid:true})}));
-import {currentStaticShadowSource,loadStaticPublication,loadVerifiedHeldShadowPublication,staticArtworkDetailAttestation,staticDetailAttestation,verifiedStaticShadowPublication} from './static-publication-source';
+import {currentStaticShadowSource,loadOrdinaryStaticPublication,loadStaticPublication,loadVerifiedHeldShadowPublication,staticArtworkDetailAttestation,staticDetailAttestation,verifiedStaticShadowPublication} from './static-publication-source';
 import {AssetScheduler} from './viewer/loading';
 import {fetchRegisteredMaterialTexture} from './floor-texture-renderer';
 const digest=(b:Uint8Array|string)=>createHash('sha256').update(b).digest('hex');
@@ -43,6 +43,22 @@ describe('static publication content-addressed reads',()=>{
   await expect(publication.local!.fetcher(`/api/v1/publications/${sample.publicationId}/assets/${sample.assetId}`))
    .rejects.toThrow('STATIC_SHADOW_STAGE_OWNER');
  });
+ it.each(['ordinary','dynamic','editor','alternate path','query'] as const)(
+  'limits the optional companion probe to the ordinary native entry (%s)',async mode=>{
+   const sample=setup();
+   const origin='http://127.0.0.1:1234';
+   const path=mode==='alternate path'?'/studio.html':mode==='query'?'/index.html?preview=1':'/index.html';
+   vi.stubGlobal('location',{origin,href:origin+path});
+   const indexMeta={name:'exhibitos-static-index',isConnected:true,content:sample.indexDigest,
+    get ownerDocument(){return globalThis.document;}};
+   const page={querySelector:(selector:string)=>selector.includes('exhibitos-static-index')?indexMeta:
+    mode==='dynamic'&&selector.includes('exhibitos-dynamic')||mode==='editor'&&selector.includes('exhibitos-private-editor')?{}:null};
+   vi.stubGlobal('document',page);
+   const publication=await loadOrdinaryStaticPublication(new AbortController().signal);
+   expect(currentStaticShadowSource(publication,publication.exhibition)?.publicationId).toBe(sample.publicationId);
+   expect(sample.requests.some(({path})=>path==='/__exhibitos/local-static-shadow/v1')).toBe(mode==='ordinary');
+  },
+ );
  it('validates the active v4 publication before allowing a previous copy to reopen',async()=>{
   const exhibition={id:'synthetic',artworks:[],mediaAssets:[]},publicationId='synthetic-publication',revision=digest(freezeCanonical(exhibition));
   const oldValue={publication:{id:publicationId,status:'published',revisionSha256:revision},exhibition,assets:[]},activeValue={...oldValue,detailAssets:[]};

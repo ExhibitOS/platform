@@ -331,13 +331,17 @@ async function loadVerifiedStaticPublication(previousIndex?: string,stageFetch?:
 }
 export async function loadStaticPublication(previousIndex?:string):Promise<PublicPublication>{return (await loadVerifiedStaticPublication(previousIndex)).publication;}
 
-/** Admit the optional companion only from the ordinary local Viewer loader. */
+/** Admit the optional companion only on the ordinary, private native entry. */
 export async function loadOrdinaryStaticPublication(signal:AbortSignal):Promise<PublicPublication>{
  const {publication}=await loadVerifiedStaticPublication();
  const source=currentStaticShadowSource(publication,publication.exhibition);
- if(source&&!signal.aborted&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
+ const ownerDocument=globalThis.document,origin=globalThis.location?.origin;
+ const current=()=>!signal.aborted&&!!origin&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin)&&
+  globalThis.document===ownerDocument&&globalThis.location.href===`${origin}/index.html`&&
+  !ownerDocument.querySelector('meta[name="exhibitos-dynamic"][content="same-origin"],meta[name="exhibitos-private-editor"][content="enabled"]');
+ if(source&&current()){
   await import('./viewer/private-static-shadow-companions')
-   .then(({attachNativeStaticShadowCompanions})=>attachNativeStaticShadowCompanions(publication,source,signal))
+   .then(({attachNativeStaticShadowCompanions})=>attachNativeStaticShadowCompanions(publication,source,signal,current))
    .catch(()=>undefined);
  }
  return publication;

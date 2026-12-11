@@ -59,15 +59,15 @@ describe('private static shadow companions',()=>{
     });
     vi.stubGlobal('fetch',fetch);
     vi.stubGlobal('location',{origin:'https://viewer.example'});
-    await attachNativeStaticShadowCompanions(x.publication,x.source,load.signal);
+    await attachNativeStaticShadowCompanions(x.publication,x.source,load.signal,x.owner.current);
     expect(fetch).not.toHaveBeenCalled();
     vi.stubGlobal('location',{origin});
     foreign=true;
-    await attachNativeStaticShadowCompanions(x.publication,x.source,load.signal);
+    await attachNativeStaticShadowCompanions(x.publication,x.source,load.signal,x.owner.current);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(privateStaticShadowCompanions(x.publication,x.publication.exhibition)).toBeUndefined();
     foreign=false;
-    await attachNativeStaticShadowCompanions(x.publication,x.source,load.signal);
+    await attachNativeStaticShadowCompanions(x.publication,x.source,load.signal,x.owner.current);
     expect(fetch).toHaveBeenNthCalledWith(2,endpoint,expect.objectContaining({
       cache:'no-store',credentials:'same-origin',redirect:'error',
     }));

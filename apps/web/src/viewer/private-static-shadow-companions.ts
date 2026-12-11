@@ -137,11 +137,11 @@ export function privateStaticShadowCompanions(publication:PublicPublication|unde
 /** Native's existing authorized, ordinary loopback opener supplies the
  * committed receipt pin out of band. No manifest or namespace discovery is
  * attempted on public hosts, and a missing private response leaves live view. */
-export async function attachNativeStaticShadowCompanions(publication:PublicPublication,source:Source,signal:AbortSignal){
+export async function attachNativeStaticShadowCompanions(publication:PublicPublication,source:Source,signal:AbortSignal,ownerCurrent:()=>boolean){
   const origin=globalThis.location?.origin;
   const proof=verifiedStaticShadowPublication(publication,publication.exhibition,source);
   if(!proof||!origin||!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin))return;
-  const current=()=>!signal.aborted&&proof.current()&&globalThis.location?.origin===origin;
+  const current=()=>!signal.aborted&&ownerCurrent()&&proof.current()&&globalThis.location?.origin===origin;
   const read=async(path:string,maxBytes:number,ownerSignal:AbortSignal)=>{
     const control=path===nativeShadowSource;
     const signal=AbortSignal.any([ownerSignal,AbortSignal.timeout(path.endsWith('.bin')?30000:5000)]);

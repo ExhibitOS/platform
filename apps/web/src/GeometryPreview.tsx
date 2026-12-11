@@ -1697,11 +1697,17 @@ export function GeometryPreview({
       cameraInvalidate.current=editor?()=>{selectedFindBounds?.reset();editor.invalidate();}:null;
       const cameraInteraction=(mode:CameraInteractionMode,forceReset=false,frameToken?:string,resetReason:'hidden'|'unavailable'='unavailable')=>{const bridge=editingRef.current,canvas=renderer.domElement;if(!editor||disposed)return false;if(forceReset&&mode==='object'){editor.invalidate(resetReason);resetCameraMapping();return true;}if(gpuLost||!bridge||bridge.disabled||cameraAppliedToken.current!==frameToken||bridge.document!==document&&!onlyLightColorChanged(document,bridge.document)||canvas.ownerDocument.hidden||canvas.closest('[hidden],[inert]')||canvas.style.visibility==='hidden'||suspendedRef.current||xrActive.current||currentWalkMode.current.walking||seatedBenchRef.current||viewingStyleRef.current!=='free')return false;if(!editor.setCameraMode(mode))return false;controls.touches.ONE=mode==='camera-pan'?three.TOUCH.PAN:three.TOUCH.ROTATE;controls.mouseButtons.LEFT=mode==='camera-pan'?three.MOUSE.PAN:three.MOUSE.ROTATE;return true;};
       cameraInteractionSetter.current=editor?cameraInteraction:null;cameraInteractionCallbacks.current.onCameraInteractionReady?.(cameraInteractionSetter.current);
+      const ownerWindow=renderer.domElement.ownerDocument.defaultView;
+      const restorePagePlayback=(event:PageTransitionEvent)=>{
+        if(event.persisted&&ordinaryShadowPlan?.signal.aborted&&!disposed&&!gpuLost&&!publicDisplayStopped)render();
+      };
+      if(ordinaryShadowPlan)ownerWindow?.addEventListener('pageshow',restorePagePlayback);
       const editorFocus=()=>{if(editorOrbitAvailable())controls.enabled=true;};
       if(editor)window.addEventListener('focus',editorFocus);
       editingSync.current=()=>{syncSelectedFindBounds();const bridge=editingRef.current,changed=syncPreviewLightColors(scriptLights,bridge?.document??document,bridge?.preview,bridge?.previewLightId);if(changed)shadowPass.invalidate();if(bridge)editor?.sync();else {editor?.invalidate();if(changed)render();}};
       if(editingRef.current)editingSync.current();
       release = () => {
+        if(ordinaryShadowPlan)ownerWindow?.removeEventListener('pageshow',restorePagePlayback);
         clearTimeout(playbackDeadline);
         playbackSignal?.removeEventListener('abort',revokePlayback);
         const retiringPlayback=playbackWork?playbackWork.then(retirePlayback):retirePlayback();
