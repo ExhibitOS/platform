@@ -10,6 +10,7 @@ import type {Publications} from './publication.ts';
 import {etag,requiredMatch,type Studio} from './studio.ts';
 
 const maxLifetimeMs=15*60*1000;
+const phaseLimitMs=10_000;
 const bodyLimit=4096;
 const unavailable=()=>new ApiError(409,'NATIVE_ORDINARY_BAKE_UNAVAILABLE');
 const invalid=()=>new ApiError(400,'INVALID_INPUT');
@@ -19,7 +20,7 @@ export interface NativeOrdinaryBakeContext {
  readonly runtimeGeneration:string;
  readonly runtimeManifestSha256:string;
  readonly signal:AbortSignal;
- assertLive():Promise<void>;
+ assertLive(signal:AbortSignal):Promise<void>;
 }
 const keys=new WeakMap<NativeOrdinaryBakeContext,Buffer>();
 
@@ -63,8 +64,7 @@ function parseRequest(request:FastifyRequest){
  let final:OrdinaryBakeSettlement|undefined;
  if(phase==='settle'){
   const {reservationId,indexSha256,bodySha256,manifestSha256,settlement}=body;
-  if(!uuid(reservationId)||!sha(indexSha256)||!sha(bodySha256)||!sha(manifestSha256)||
-     (settlement!=='complete'&&settlement!=='absent'))throw invalid();
+  if(!uuid(reservationId)||!sha(indexSha256)||!sha(bodySha256)||!sha(manifestSha256)||settlement!=='complete')throw invalid();
   final={reservationId,indexSha256,bodySha256,manifestSha256,settlement};
  }
  return {tenantId,job,final,proof:body.proof};
@@ -97,9 +97,12 @@ export function registerNativeOrdinaryBakeHttp(app:FastifyInstance,{auth,context
    guard(request,true);
    reply.header('cache-control','no-store');
    const {tenantId,job,final,proof}=parseRequest(request);
+   const deadlineMs=Math.min(job.expiresAtMs,Date.now()+phaseLimitMs);
+   const disconnected=new AbortController();
+   const phase=AbortSignal.any([signal,disconnected.signal,AbortSignal.timeout(Math.max(0,deadlineMs-Date.now()))]);
    const current=()=>{
     const now=Date.now();
-    if(closing||signal.aborted||request.raw.aborted||reply.raw.destroyed||job.expiresAtMs<=now||job.expiresAtMs>now+maxLifetimeMs)throw unavailable();
+    if(closing||phase.aborted||request.raw.aborted||reply.raw.destroyed||deadlineMs<=now||job.expiresAtMs>now+maxLifetimeMs)throw unavailable();
     return now;
    };
    current();
@@ -107,8 +110,19 @@ export function registerNativeOrdinaryBakeHttp(app:FastifyInstance,{auth,context
    const csrf=request.headers['x-csrf-token'];
    let created:Reservation|undefined;
    let sessionExpiry=0;
+   const disconnect=()=>disconnected.abort();
+   const closed=()=>{if(!reply.raw.writableFinished)disconnect();};
+   request.raw.once('aborted',disconnect);
+   reply.raw.once('close',closed);
+   let stop=()=>{};
+   const stopped=new Promise<never>((_resolve,reject)=>{
+    stop=()=>reject(unavailable());
+    phase.addEventListener('abort',stop,{once:true});
+   });
+   stopped.catch(()=>{});
+   const checkLive=()=>Promise.race([stopped,context.assertLive(phase)]);
    try{
-    const result=await auth.requestForNativeWorkspaceMutation(token(request),tenantId,typeof csrf==='string'?csrf:undefined,async(c,s)=>{
+    const result=await auth.requestForNativeOrdinaryBake(token(request),tenantId,typeof csrf==='string'?csrf:undefined,{signal:phase,deadlineMs},async(c,s)=>{
      sessionExpiry=Date.parse(s.expiresAt);
      const assertCurrent=()=>{
       const now=current();
@@ -116,14 +130,14 @@ export function registerNativeOrdinaryBakeHttp(app:FastifyInstance,{auth,context
       return now;
      };
      assertCurrent();
-     await context.assertLive();
+     await checkLive();
      await owner.assertDatabase(c);
      const saved=await studio.access(c,s,job.exhibitionId);
      if(saved.studio_owner_user_id!==s.userId||saved.revision!==job.savedRevision||saved.metadata.id!==job.savedDraftId||
         saved.metadata.editVersion!==job.savedEditVersion||etag(saved.revision,saved.metadata)!==job.ifMatch)throw new ApiError(412,'REMOTE_CONFLICT');
      const publication=await publications.existingRequest(c,s,job.exhibitionId,job.requestId,job.ifMatch);
      if(publication?.status!=='published'||publication.publicationId!==job.publicationId||publication.revisionSha256!==job.revisionSha256)throw unavailable();
-     await context.assertLive();
+     await checkLive();
      const now=assertCurrent();
      for(const [id,reservation] of reservations)if(reservation.job.expiresAtMs<=now)reservations.delete(id);
      const found=reservations.get(job.jobId);
@@ -138,13 +152,17 @@ export function registerNativeOrdinaryBakeHttp(app:FastifyInstance,{auth,context
      return {version:1,state:'prepared',jobId:job.jobId,runtimeGeneration,publicationId:job.publicationId,revisionSha256:job.revisionSha256,reservationId:created.id,expiresAtMs:job.expiresAtMs};
     });
     if(current()>=sessionExpiry)throw unavailable();
-    await context.assertLive();
+    await checkLive();
     if(current()>=sessionExpiry)throw unavailable();
     const body=JSON.stringify(result);
     return reply.type('application/json; charset=utf-8').header('content-length',Buffer.byteLength(body)).send(body);
    }catch(error){
     if(created&&reservations.get(job.jobId)===created)reservations.delete(job.jobId);
     throw error;
+   }finally{
+    request.raw.off('aborted',disconnect);
+    reply.raw.off('close',closed);
+    phase.removeEventListener('abort',stop);
    }
   });
  });
