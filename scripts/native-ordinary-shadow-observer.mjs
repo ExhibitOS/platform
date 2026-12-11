@@ -79,6 +79,7 @@ export async function openNativeOrdinaryShadowObserver(stage,module,signal){
     stage.source.indexSha256+'"><title>ExhibitOS</title>');
  const entries=new Map(stage.entries);
  const active=new Set();
+ const admitted=new Set();
  let origin,revoked=false,failed=false,activeBytes=0,retirement;
  const headers={
   'Cache-Control':'no-store',
@@ -94,33 +95,38 @@ export async function openNativeOrdinaryShadowObserver(stage,module,signal){
      request.headers.host!==origin?.slice('http://'.length)||
      !matchesCookie(request.headers.cookie,token))return deny(404);
   const path=request.url;
-  if(path==='/'||path===privateStaticShadowModulePath){
-   const bytes=path==='/'?shell:script;
+  const generated=path==='/'?shell:path===privateStaticShadowModulePath?script:undefined;
+  const member=path&&(path===indexPath||stageMember.test(path))?entries.get(path.slice(1)):undefined;
+  const manifest=path===manifestPath;
+  if(!generated&&!member&&!manifest)return deny(404);
+  admitted.add(response);
+  const incomplete=()=>{if(!response.writableFinished)failed=true;};
+  response.once('close',incomplete);
+  let reserved=0;
+  let bytes;
+  try{
+   if(generated)bytes=generated;
+   else{
+    const allowance=manifest?2*1024*1024:member.bytes;
+    if(!Number.isSafeInteger(allowance)||allowance<1||allowance>25*1024*1024||
+       activeBytes+allowance>maxActiveBytes)throw invalid();
+    reserved=allowance;
+    activeBytes+=reserved;
+    bytes=manifest?await stage.readManifest():await stage.read(path.slice(1));
+    if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>allowance||
+       member&&bytes.length!==member.bytes||digest(bytes)!==(manifest?stage.manifestSha256:member.sha256))throw invalid();
+   }
+   if(revoked||signal.aborted||response.destroyed)throw invalid();
    response.writeHead(200,{...headers,'Content-Length':bytes.length,
     'Content-Type':path==='/'?'text/html; charset=utf-8':mime(path)});
    response.end(bytes);
    await endResponse(response);
-   return;
-  }
-  const member=path&&(path===indexPath||stageMember.test(path))?entries.get(path.slice(1)):undefined;
-  const manifest=path===manifestPath;
-  if(!member&&!manifest)return deny(404);
-  const allowance=manifest?2*1024*1024:member.bytes;
-  if(!Number.isSafeInteger(allowance)||allowance<1||allowance>25*1024*1024||
-     activeBytes+allowance>maxActiveBytes)throw invalid();
-  activeBytes+=allowance;
-  let bytes;
-  try{
-   bytes=manifest?await stage.readManifest():await stage.read(path.slice(1));
-   if(revoked||signal.aborted||response.destroyed)return;
-   if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>allowance||
-      member&&bytes.length!==member.bytes||digest(bytes)!==(manifest?stage.manifestSha256:member.sha256))throw invalid();
-   response.writeHead(200,{...headers,'Content-Length':bytes.length,'Content-Type':mime(path)});
-   response.end(bytes);
-   await endResponse(response);
   }finally{
-   bytes?.fill(0);
-   activeBytes-=allowance;
+   incomplete();
+   response.off('close',incomplete);
+   admitted.delete(response);
+   if(!generated&&Buffer.isBuffer(bytes))bytes.fill(0);
+   activeBytes-=reserved;
   }
  }
  const server=createServer({headersTimeout:5000,requestTimeout:10000,keepAliveTimeout:1000,maxHeaderSize:8192},
@@ -134,13 +140,15 @@ export async function openNativeOrdinaryShadowObserver(stage,module,signal){
  server.maxConnections=12;
  server.maxHeadersCount=24;
  const retire=()=>retirement??=(async()=>{
+  const interrupted=signal.aborted||[...admitted].some(response=>!response.writableFinished);
   revoked=true;
   signal.removeEventListener('abort',abort);
   try{
    const closed=new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
-   server.closeAllConnections();
+   if(interrupted||failed)server.closeAllConnections();
+   else server.closeIdleConnections();
    await Promise.all([closed,Promise.all(active)]);
-   if(failed||active.size||activeBytes!==0)throw invalid();
+   if(interrupted||failed||active.size||admitted.size||activeBytes!==0)throw invalid();
   }finally{
    script.fill(0);token.fill(0);
   }
@@ -168,12 +176,14 @@ export async function openNativeOrdinaryShadowObserver(stage,module,signal){
 }
 
 function endResponse(response){
- if(response.writableFinished||response.destroyed)return Promise.resolve();
- return new Promise(resolve=>{
+ if(response.writableFinished)return Promise.resolve();
+ if(response.destroyed)return Promise.reject(invalid());
+ return new Promise((resolve,reject)=>{
   const done=()=>{
    response.off('finish',done);
    response.off('close',done);
-   resolve();
+   if(response.writableFinished)resolve();
+   else reject(invalid());
   };
   response.once('finish',done);
   response.once('close',done);
