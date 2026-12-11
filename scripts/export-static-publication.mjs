@@ -276,13 +276,23 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
    rootIdentity,publicationId,revisionSha256:receipt.revisionSha256,
    indexSha256:receipt.indexSha256,sourceManifestSha256:receipt.manifestSha256,
   },{cancelled:()=>!current()});
-  const {observation,plan}=await observe(stage,signal,Object.freeze({...receipt}));
-  const preparation=await prepareOrdinaryStaticShadowOutput(stage,observation,{
-   signal,current,verifyFinalOrdinarySource:async()=>{
-    await checkCurrentPublication();
-    return current();
-   },
-  },plan);
+  const observed=await observe(stage,signal,Object.freeze({...receipt}));
+  if(typeof observed?.close!=='function')fail('STATIC_NATIVE_SHADOW_RESULT','output');
+  let preparation;
+  try{
+   preparation=await prepareOrdinaryStaticShadowOutput(stage,observed.observation,{
+    signal,current,verifyFinalOrdinarySource:async()=>{
+     await checkCurrentPublication();
+     return current();
+    },
+   },observed.plan);
+  }finally{
+   try{observed.close();}
+   catch(error){
+    if(preparation?.status==='ready')preparation.retire();
+    throw error;
+   }
+  }
   if(preparation.status!=='ready')fail('STATIC_NATIVE_SHADOW_RESULT','output');
   const closure=await finalizeOrdinaryStaticShadowStage(stage,preparation,current);
   await checkCurrentPublication();
