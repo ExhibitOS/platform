@@ -23,6 +23,7 @@ import {ADOPTION_CAPABILITY,ADOPTION_MARKER,ADOPTION_CARRIED_TARGET_CAPABILITY,A
 import {NATIVE_DETAIL_CAPABILITY} from './native-detail-capability.mjs';
 import {assertNativeJpegPayloadInventory} from './native-jpeg-payload-inventory.mjs';
 import {assertNativeStaticResources} from './native-static-resource-closure.mjs';
+import {ordinaryBakeMarker,ordinaryBakeMarkerBody,ordinaryBakeRolePaths,ordinaryBakeWorkerFiles} from './native-ordinary-bake-capability.mjs';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
 const fail = code => { throw Error(code); };
@@ -675,6 +676,75 @@ async function verifyFileInventory(root, expected, code) {
   if (!isDeepStrictEqual(normalized, expected)) fail(code);
 }
 
+const ordinaryBakeInputError='NATIVE_PACKAGE_ORDINARY_BAKE_INPUT_INVALID';
+const ordinaryBakeBuildRoots={
+ api:'apps/api/dist',normal:'apps/web/dist',viewer:'apps/web/dist-static',studio:'packages/studio-contract/dist',
+};
+
+async function verifyOrdinaryBakeInputs(reference){
+ if(!reference||Object.keys(reference).length!==2||typeof reference.path!=='string'||
+    typeof reference.sha256!=='string'||!/^[a-f0-9]{64}$/.test(reference.sha256))fail(ordinaryBakeInputError);
+ const path=await checkedSource(reference.path,'file');
+ const stat=await lstat(path);
+ if(stat.size<1||stat.size>2*1024*1024)fail(ordinaryBakeInputError);
+ const receipt=await readPinnedInventory(path,reference.sha256,ordinaryBakeInputError);
+ const git={cwd:source,capture:true};
+ if(!receipt||Object.keys(receipt).length!==4||receipt.format!=='exhibitos-native-ordinary-bake-build-input-v1'||
+    receipt.sourceCommit!==await command('/usr/bin/git',['rev-parse','HEAD'],git)||
+    receipt.sourceTree!==await command('/usr/bin/git',['rev-parse','HEAD^{tree}'],git)||
+    await command('/usr/bin/git',['status','--porcelain','--untracked-files=normal'],git)||!receipt.builds||
+    Object.keys(receipt.builds).length!==Object.keys(ordinaryBakeBuildRoots).length)fail(ordinaryBakeInputError);
+ for(const [role,relative] of Object.entries(ordinaryBakeBuildRoots)){
+  const rows=receipt.builds[role];
+  if(!Array.isArray(rows)||!rows.length)fail(ordinaryBakeInputError);
+  await verifyFileInventory(join(source,relative),rows,ordinaryBakeInputError);
+ }
+ if(!receipt.builds.viewer.some(row=>row.path==='static.html')||
+    !ordinaryBakeRolePaths.filter(path=>path.startsWith(ordinaryBakeBuildRoots.api+'/'))
+     .every(path=>receipt.builds.api.some(row=>`${ordinaryBakeBuildRoots.api}/${row.path}`===path)))fail(ordinaryBakeInputError);
+ return receipt;
+}
+
+async function installOrdinaryBakeRoles(root,expected){
+ for(const [role,relative] of Object.entries(ordinaryBakeBuildRoots))
+  await verifyFileInventory(join(root,relative),expected[role],ordinaryBakeInputError);
+ const [{buildPrivateStaticShadowRenderer},{buildNativeStockPrimaryShadowPlan}]=await Promise.all([
+  import('./build-private-static-shadow-renderer.mjs'),import('./build-native-stock-primary-shadow-plan.mjs'),
+ ]);
+ const renderer=await buildPrivateStaticShadowRenderer();
+ const planner=await buildNativeStockPrimaryShadowPlan();
+ for(const {path,bytes,sha256} of [renderer,planner]){
+  const output=join(root,path);
+  await mkdir(dirname(output),{recursive:true});
+  await writeFile(output,bytes,{flag:'wx',mode:0o600});
+  if(await hash(output)!==sha256)fail(ordinaryBakeInputError);
+ }
+ for(const name of ordinaryBakeWorkerFiles)await copy(join(source,'scripts',name),join(root,'scripts',name));
+ await writeFile(join(root,ordinaryBakeMarker),ordinaryBakeMarkerBody,{flag:'wx',mode:0o600});
+ return [renderer,planner].map(({path,bytes,sha256})=>({path,bytes:bytes.length,sha256}));
+}
+
+function verifyPackagedOrdinaryBakeRoles(files,expected,generated){
+ for(const path of ordinaryBakeRolePaths){
+  const entries=files.filter(entry=>entry.path===`platform/${path}`);
+  const entry=entries[0];
+  if(entries.length!==1||entry.executable!==false||entry.link!==undefined||!Number.isSafeInteger(entry.bytes)||entry.bytes<1||
+     typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/.test(entry.sha256))fail(ordinaryBakeInputError);
+ }
+ for(const [role,relative] of Object.entries(ordinaryBakeBuildRoots)){
+  const prefix=`platform/${relative}/`;
+  const actual=files.filter(entry=>entry.path.startsWith(prefix)).map(({path,executable,...entry})=>{
+   if(executable!==false||!entry.sha256)fail(ordinaryBakeInputError);
+   return {path:path.slice(prefix.length),...entry};
+  }).sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+  if(!isDeepStrictEqual(actual,expected[role]))fail(ordinaryBakeInputError);
+ }
+ for(const role of generated){
+  const row=files.find(entry=>entry.path===`platform/${role.path}`);
+  if(!row||row.bytes!==role.bytes||row.sha256!==role.sha256)fail(ordinaryBakeInputError);
+ }
+}
+
 async function verifyArticulatedStudioContract(source, manifestPath, expectedSha256 = incumbentStudioInventorySha256) {
   const files = await readPinnedInventory(manifestPath, expectedSha256, studioInputError);
   await verifyFileInventory(join(source, 'packages/studio-contract/dist'), files, studioInputError);
@@ -726,7 +796,11 @@ export function assertHayesPreopenTerminalPackageSelection({hayesPreopenTerminal
     fail('NATIVE_PACKAGE_INPUT_INVALID');
 }
 
-export async function packageNativeRuntime(destination, {defaultCatalogueBaseline, quietOakFloorManagerVersion, nodeBinary, nodeLicense, npmCLI, postgresRoot, postgresSourceReceipt, postgresProfile = 'validation-full', freshOexValidation = false, normalOexSelected = false, privateStaticEditor = false, workspaceMaterialSelected = false, workspaceImportSelected = false, workspaceWallImportSelected = false, workspaceFurnishingSelected = false, workspaceFurnishingWriterSelected = false, workspaceFurnishingPublicationSelected = false, workspaceFurnishingSelectedImport = false, workspaceMaterialPublicationSelected = false, workspaceMaterialSelectedImport = false, workspaceMaterialMultimapSelected = false, workspaceMaterialMultimapSelectedImport = false, workspaceFurnishingStoolSelected = false, workspaceFurnishingRoomVisualSelected = false, workspaceFurnishingArtworkFrameSelected = false, workspaceFurnishingArtworkFrameModelsSelected = false, workspaceArtworkFramePreparationSelected = false, workspacePortalFinishSelected = false, hayesOriginalSelected = false, hayesDispositionSelected = false, hayesReleaseSelected = false, hayesPreopenTerminalSelected = false, benchAfterTerminalSelected = false, modelPreparationSelected = false, modelAdoptionSelected = false, modelAdoptionCarriedTargetSelected = false, catalog045PreReadyPreservation = false, catalog045PreReadyHayesPreservation = false, freshImageSelected = false, largeModelSelected = false, largeModelRecoverySelected = false, infoStandPreparationSelected = false, workspaceFurnishingThumbnailsSelected = false, currentImageThumbnailSelected = false, gpuModelPreparationSelected = false, gpuModelEncoderRoot, hayesReleaseProbeSelected = false, hayesDispositionProbeSelected = false, hayesSessionProbeSelected = false, defaultFurnishingsRoot, qualifiedStudioContractManifest, qualifiedRoomIndirectViewerReceipt, privateWheatQualification}) {
+export async function packageNativeRuntime(destination, {defaultCatalogueBaseline, quietOakFloorManagerVersion, nodeBinary, nodeLicense, npmCLI, postgresRoot, postgresSourceReceipt, postgresProfile = 'validation-full', freshOexValidation = false, normalOexSelected = false, privateStaticEditor = false, workspaceMaterialSelected = false, workspaceImportSelected = false, workspaceWallImportSelected = false, workspaceFurnishingSelected = false, workspaceFurnishingWriterSelected = false, workspaceFurnishingPublicationSelected = false, workspaceFurnishingSelectedImport = false, workspaceMaterialPublicationSelected = false, workspaceMaterialSelectedImport = false, workspaceMaterialMultimapSelected = false, workspaceMaterialMultimapSelectedImport = false, workspaceFurnishingStoolSelected = false, workspaceFurnishingRoomVisualSelected = false, workspaceFurnishingArtworkFrameSelected = false, workspaceFurnishingArtworkFrameModelsSelected = false, workspaceArtworkFramePreparationSelected = false, workspacePortalFinishSelected = false, hayesOriginalSelected = false, hayesDispositionSelected = false, hayesReleaseSelected = false, hayesPreopenTerminalSelected = false, benchAfterTerminalSelected = false, modelPreparationSelected = false, modelAdoptionSelected = false, modelAdoptionCarriedTargetSelected = false, catalog045PreReadyPreservation = false, catalog045PreReadyHayesPreservation = false, freshImageSelected = false, largeModelSelected = false, largeModelRecoverySelected = false, infoStandPreparationSelected = false, workspaceFurnishingThumbnailsSelected = false, currentImageThumbnailSelected = false, gpuModelPreparationSelected = false, gpuModelEncoderRoot, hayesReleaseProbeSelected = false, hayesDispositionProbeSelected = false, hayesSessionProbeSelected = false, defaultFurnishingsRoot, qualifiedStudioContractManifest, qualifiedRoomIndirectViewerReceipt, privateWheatQualification, qualifiedOrdinaryBakeInputs}) {
+  if(qualifiedOrdinaryBakeInputs!==undefined&&(qualifiedRoomIndirectViewerReceipt!==undefined||
+     qualifiedStudioContractManifest!==undefined||!normalOexSelected||!workspaceFurnishingWriterSelected||
+     freshOexValidation||workspaceFurnishingSelectedImport||workspaceMaterialSelectedImport||workspaceMaterialMultimapSelectedImport))
+   fail(ordinaryBakeInputError);
   if (defaultCatalogueBaseline !== undefined &&
       (!defaultCatalogueBaseline || Object.keys(defaultCatalogueBaseline).length !== 2 ||
        typeof defaultCatalogueBaseline.path !== 'string' || !isAbsolute(defaultCatalogueBaseline.path) ||
@@ -801,17 +875,18 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
     await command(nodeBinary, [npmCLI, 'run', 'build', '--workspace', '@exhibitos/studio-contract'], {
       cwd: source, env: {...process.env, PATH: dirname(nodeBinary) + ':' + (process.env.PATH ?? '')}
     });
-  } else {
+  } else if(qualifiedOrdinaryBakeInputs===undefined){
     if (typeof qualifiedStudioContractManifest !== 'string') fail('NATIVE_PACKAGE_STUDIO_CONTRACT_INVALID');
     await verifyArticulatedStudioContract(source, qualifiedStudioContractManifest,
       floorMarker ? quietOakFloorStudioInventorySha256 : incumbentStudioInventorySha256);
   }
+  const ordinaryBakeInputs=qualifiedOrdinaryBakeInputs===undefined?undefined:await verifyOrdinaryBakeInputs(qualifiedOrdinaryBakeInputs);
   await assertNativeStaticResources(join(source,'apps/web/dist-static'));
   const furnishingsRelease=defaultFurnishingsRoot===undefined?undefined:await checkedDefaultFurnishingsRoot(defaultFurnishingsRoot);
   const currentFurnishings = isDefaultRelease(furnishingsRelease,['1.21.0']);
-  // Both reviewed compositions pin the same Spec archive; their resource
+  // The reviewed compositions pin the same Spec archive; their resource
   // qualification and owner capabilities are still independently checked.
-  const pinCurrentSpec40 = Boolean(indirectInputs || floorMarker);
+  const pinCurrentSpec40 = Boolean(indirectInputs || floorMarker || ordinaryBakeInputs);
   if (pinCurrentSpec40) {
     assertReviewedCurrentOexSpec40(await lockedOexSpec(source), freshOexValidation, currentFurnishings);
     const specArchive = join(source, ROOM_INDIRECT_OEX_SPEC_PATH);
@@ -962,14 +1037,18 @@ export async function packageNativeRuntime(destination, {defaultCatalogueBaselin
   await copy(join(source,'scripts/native-detail-pipe.mjs'),join(platform,'scripts/native-detail-pipe.mjs'));
   await copy(join(source,'scripts/native-detail-control.mjs'),join(platform,'scripts/native-detail-control.mjs'));
   await copy(join(source,'scripts/native-detail-export-runner.mjs'),join(platform,'scripts/native-detail-export-runner.mjs'));
+  const ordinaryBakeGenerated=ordinaryBakeInputs?await installOrdinaryBakeRoles(platform,ordinaryBakeInputs.builds):undefined;
   await copy(join(source,'LICENSE'),join(platform,'LICENSE'));
   // Install exact production dependencies into the NEW payload; never prune the
   // developer checkout. No npm/tsc/vite/Homebrew executable is shipped or needed.
   await command(nodeBinary,[npmCLI,'ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:platform});
   const files = await inventory(root);
+  if(ordinaryBakeInputs)verifyPackagedOrdinaryBakeRoles(files,ordinaryBakeInputs.builds,ordinaryBakeGenerated);
   assertNativeJpegPayloadInventory(files);
   const sourceCommit = await command('/usr/bin/git',['rev-parse','HEAD'],{cwd:source,capture:true});
   const sourceModified = Boolean(await command('/usr/bin/git',['status','--porcelain','--untracked-files=normal'],{cwd:source,capture:true}));
+  if(ordinaryBakeInputs&&(sourceModified||ordinaryBakeInputs.sourceCommit!==sourceCommit||
+     ordinaryBakeInputs.sourceTree!==await command('/usr/bin/git',['rev-parse','HEAD^{tree}'],{cwd:source,capture:true})))fail(ordinaryBakeInputError);
   const manifest = {
     format:'exhibitos-native-runtime-v1',mode:'local-validation',platform:'darwin-arm64',
     nodeVersion:'24.21.0',postgresVersion:'18.6',platformVersion:'0.1.0',protocolVersion:'1',

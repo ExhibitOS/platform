@@ -3,6 +3,7 @@ import {validateTrackSpotAimBinding,remapTrackSpotAimBinding,type TrackSpotAimBi
 import {resolveTrackSpotAiming} from './track-spot-aiming-resolver.js';
 import type {Exhibition} from '@exhibitos/spec';
 import {freezeCanonical} from './freeze.js';
+import {STATIC_SPOT_PROJECTION_MATH,type StaticSpotProjectionMath} from './static-shadow-spot-projection.js';
 import {TEMPLATE_NAMESPACE} from './architecture.js';
 import {ensureRoomLocalSpaceLighting} from './space-lighting.js';
 import {artifactBounds,artifactCorners} from './artifact-affine.js';
@@ -79,13 +80,29 @@ export function lightDetailsTarget(document:Exhibition,light:ExhibitionLight,det
   return artifactBounds(artifactCorners(artwork.dimensions,[artwork.transform,placement.transform])).center;
 }
 export function lightDetailsOrientation(document:Exhibition,light:ExhibitionLight,details:LightDetails):ArtifactPose['rotation'] {
+  return resolveLightDetailsOrientation(document,light,details,Math.hypot);
+}
+
+/** The marked ordinary spot-can proof and its mounted surrogate share a fixed binary64 norm.
+ * Published room-local coordinates are bounded, so the sum of squares needs no rescaling. */
+export function stockSpotFixtureOrientation(
+  document:Exhibition,light:ExhibitionLight,details:LightDetails,projectionMath?:StaticSpotProjectionMath,
+):ArtifactPose['rotation'] {
+  if(projectionMath!==STATIC_SPOT_PROJECTION_MATH||light.type!=='spot'||details.fixture!=='spot-can'||details.trackAim)
+    return lightDetailsOrientation(document,light,details);
+  return resolveLightDetailsOrientation(document,light,details,(x,y,z)=>Math.sqrt((x*x+y*y)+z*z));
+}
+
+function resolveLightDetailsOrientation(
+  document:Exhibition,light:ExhibitionLight,details:LightDetails,norm3:(x:number,y:number,z:number)=>number,
+):ArtifactPose['rotation'] {
   if(details.trackAim){const result=resolveTrackSpotAiming(document,light.id,details.trackAim);if(!result.reachable)throw Error('TRACK_SPOT_AIM_'+result.reason);return [...result.headPose.rotation];}
   const target=lightDetailsTarget(document,light,details);if(!target)return [...light.transform.rotation];
-  const direction=target.map((n,i)=>n-light.transform.position[i]!) as AffinePoint,length=Math.hypot(...direction);
+  const direction=target.map((n,i)=>n-light.transform.position[i]!) as AffinePoint,length=norm3(...direction);
   if(!Number.isFinite(length)||length<.001)throw Error('LIGHT_DETAILS_DIRECTION');
   const [x,y,z]=direction.map(n=>n/length),w=1-z!;
   if(w<1e-10)return [0,1,0,0];
-  const norm=Math.hypot(y!,-x!,w);return [y!/norm,-x!/norm,0,w/norm];
+  const norm=norm3(y!,-x!,w);return [y!/norm,-x!/norm,0,w/norm];
 }
 export function lightFixtureDimensions(light:ExhibitionLight,details:LightDetails){
   if(details.fixture==='none')return undefined;

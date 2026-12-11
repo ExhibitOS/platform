@@ -8,6 +8,7 @@ export type Role = typeof roles[number];
 import {ApiError} from './api-error.ts';
 export {ApiError} from './api-error.ts';
 export interface AuthConfig { mode: 'local'|'network'; origin: string; bindHost: string; clientOrigin?: string; }
+import {nativeBakeTransaction,type NativeBakeFence} from './native-ordinary-bake-transaction.ts';
 export function config(input: AuthConfig) {
  const origin = new URL(input.origin);
  if (origin.origin !== input.origin || origin.username || origin.password) throw Error('AUTH_ORIGIN must be an exact origin');
@@ -90,6 +91,9 @@ export class Auth {
  requestForNativeWorkspaceMutation<T>(token:string|undefined,tenantId:string,csrf:string|undefined,work:(client:PoolClient,session:Session)=>Promise<T>){
   return this.authorizedRequest(token,tenantId,csrf,'write',work,true);
  }
+ requestForNativeOrdinaryBake<T>(token:string|undefined,tenantId:string,csrf:string|undefined,fence:NativeBakeFence,work:(client:PoolClient,session:Session)=>Promise<T>){
+  return this.authorizedRequest(token,tenantId,csrf,'write',work,true,undefined,fence);
+ }
  /** Hayes operations retain unresolved custody if cancellation races COMMIT.
   * A successful return means COMMIT finished and the local fence still holds;
   * rejection after COMMIT began is not proof of rollback or worker drain. */
@@ -107,13 +111,13 @@ export class Auth {
  requestForNativeDetailRead<T>(token:string|undefined,tenantId:string,csrf:string|undefined,work:(client:PoolClient,session:Session)=>Promise<T>){
   return this.authorizedRequest(token,tenantId,csrf,'export-preparation',work,true);
  }
- private async authorizedRequest<T>(token:string|undefined,tenantId:string|undefined,csrf:string|undefined,mode:'read'|'write'|'export-preparation',work:(client:PoolClient,session:Session)=>Promise<T>,readCommitted=false,fence?:{signal:AbortSignal;deadlineMs:number}){
+ private async authorizedRequest<T>(token:string|undefined,tenantId:string|undefined,csrf:string|undefined,mode:'read'|'write'|'export-preparation',work:(client:PoolClient,session:Session)=>Promise<T>,readCommitted=false,fence?:{signal:AbortSignal;deadlineMs:number},bakeFence?:NativeBakeFence){
   let expiresAt:string|undefined;
   const checkFence=()=>{if(!fence)return;fence.signal.throwIfAborted();if(Date.now()>=fence.deadlineMs||expiresAt!==undefined&&Date.now()>=Date.parse(expiresAt))throw new ApiError(409,'HAYES_OWNER_UNAVAILABLE');};
   checkFence();
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new ApiError(401,'AUTH_REQUIRED');
-  const value=await transaction(this.pool, async client => {
-   if(readCommitted)await client.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+  const authorize=async(client:PoolClient)=>{
+   if(readCommitted&&!bakeFence)await client.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
    await client.query(`SELECT pg_advisory_xact_lock${mode==='write' ? '' : '_shared'}(82003)`);
    if(mode!=='read') await client.query('SELECT pg_advisory_xact_lock_shared(82002)');
    const result = await client.query('SELECT s.*,m.role FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN memberships m ON (m.tenant_id,m.user_id)=(s.tenant_id,s.user_id) JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND NOT u.disabled AND t.deleted_at IS NULL',[digest(token)]);
@@ -123,7 +127,8 @@ export class Auth {
    const session:Session={id:row.id,userId:row.user_id,tenantId:row.tenant_id,role:row.role,csrfToken:row.csrf_token,expiresAt:row.expires_at.toISOString()};
    expiresAt=session.expiresAt;checkFence();
    try { const result=await work(client,session);checkFence();return result; } catch(error) { if (error instanceof AccessDenied) throw new ApiError(403,'FORBIDDEN'); throw error; }
-  });
+  };
+  const value=await (bakeFence?nativeBakeTransaction(this.pool,bakeFence,authorize):transaction(this.pool,authorize));
   checkFence();return value;
  }
  async resource(client:PoolClient,s:Session,kind:'artworks'|'exhibitions',id:string,revision?:number,metadata?:Record<string,unknown>) {

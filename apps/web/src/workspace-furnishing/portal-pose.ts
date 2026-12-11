@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Three from 'three';
+import type {Exhibition} from '@exhibitos/spec';
 import type {ModularPortalFit,ModularPortalRole,RectangularPortalFit,qualifiedModularPortalTarget} from '@exhibitos/spec/workspace-fit-models';
 
 type Target=NonNullable<ReturnType<typeof qualifiedModularPortalTarget>>;
 const near=(a:number,b:number)=>Math.abs(a-b)<=1e-5;
+
+export function workspacePortalHostMatrix(three:typeof Three,wall:Exhibition['surfaces'][number],
+ opening:Exhibition['openings'][number],height:number){
+ const {position,rotation}=wall.transform;
+ return new three.Matrix4().compose(new three.Vector3(...position),new three.Quaternion(...rotation),new three.Vector3(1,1,1))
+  .multiply(new three.Matrix4().makeTranslation(opening.offset[0],opening.offset[1]-height/2,0));
+}
 
 /** The binary worker admits only the closed, untextured 45 mm continuous
  * U-section. Move its inner and outer corners together; never scale the trim
@@ -75,6 +83,22 @@ const wallBias=new WeakMap<Three.Material,{owners:number;restore:()=>void}>();
 // Finish materials are shared across walls. Bias only the paired wall's scene
 // instance, retaining unrelated trim and restoring the borrowed original.
 const finishBias=new WeakMap<Three.Mesh,{owners:number;original:Three.Material;biased:Three.Material}>();
+
+/** Read the exact local stock bias without acquiring it or bypassing ordinary
+ * opaque draw admission. Grouped shell material slots are deliberately skipped
+ * by the stock writer and must remain unbiased. */
+export function readStockPairedPortalBias(mesh:Three.Mesh,kind:'structure'|'finish'){
+ const material=mesh.material;
+ const unshifted=(value:Three.Material)=>!value.polygonOffset&&value.polygonOffsetFactor===0&&value.polygonOffsetUnits===0;
+ if(Array.isArray(material)){
+  if(kind==='structure'&&material.length>0&&material.every(unshifted))return 'grouped-unbiased';
+  return;
+ }
+ if(!material.polygonOffset||material.polygonOffsetFactor!==3||material.polygonOffsetUnits!==6)return;
+ if(kind==='structure'&&(wallBias.get(material)?.owners??0)>0)return 'stock-structure';
+ const held=finishBias.get(mesh);
+ if(kind==='finish'&&held&&held.owners>0&&held.biased===material&&unshifted(held.original))return 'stock-finish';
+}
 export function biasPairedPortalWalls(three:typeof Three,room:Three.Object3D,wallIds:ReadonlySet<string>){
  let root=room;
  while(root.parent)root=root.parent;

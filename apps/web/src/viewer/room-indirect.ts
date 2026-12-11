@@ -19,6 +19,7 @@ export function mountRoomIndirect(
   materials: ReadonlyMap<string, Three.MeshStandardMaterial>,
   sceneBudget: number,
   maxTextureSize: number,
+  additionalMaterials?: ReadonlyMap<Three.MeshStandardMaterial, readonly Three.MeshStandardMaterial[]>,
 ) {
   const receivers = new Map<Three.Material, {
     texture: Three.DataTexture;
@@ -31,21 +32,23 @@ export function mountRoomIndirect(
     const bytes = charts.reduce((total, current) => total + current.bytes.byteLength * 2, 0);
     if (!group || reservedBytes + bytes > sceneBudget) continue;
 
-    const bound = charts.map(current => ({
-      ...current, material: materials.get(current.chart.surfaceId.toLowerCase()),
-    }));
-    if (!bound.every(entry => entry.material && !receivers.has(entry.material) &&
+    const bound = charts.map(current => {
+      const material = materials.get(current.chart.surfaceId.toLowerCase());
+      return {...current, materials: material ? [material, ...(additionalMaterials?.get(material) ?? [])] : []};
+    });
+    const allMaterials = bound.flatMap(entry => entry.materials);
+    if (!bound.every(entry => entry.materials.length && entry.materials.every(material => !receivers.has(material)) &&
         Math.max(entry.chart.width, entry.chart.height) <= maxTextureSize) ||
-        new Set(bound.map(entry => entry.material)).size !== charts.length) continue;
+        new Set(allMaterials).size !== allMaterials.length) continue;
 
     group.updateWorldMatrix(true, false);
     const matrix = {value: group.matrixWorld.clone().invert()};
-    for (const {chart, bytes, material} of bound) {
+    for (const {chart, bytes, materials} of bound) {
       const texture = new three.DataTexture(bytes, chart.width, chart.height, three.RGBAFormat);
       texture.minFilter = three.LinearFilter;
       texture.magFilter = three.LinearFilter;
       texture.needsUpdate = true;
-      receivers.set(material!, {texture, uniforms: {
+      const receiver = {texture, uniforms: {
         exhibitosIndirectTexture: {value: texture},
         exhibitosIndirectRoom: matrix,
         exhibitosIndirectCenter: {value: new three.Vector3(...chart.center)},
@@ -53,7 +56,8 @@ export function mountRoomIndirect(
         exhibitosIndirectUp: {value: new three.Vector3(...chart.up).divideScalar(chart.heightMetres)},
         exhibitosIndirectNormal: {value: new three.Vector3(...chart.normal)},
         exhibitosIndirectScale: {value: scale},
-      }});
+      }};
+      for (const material of materials) receivers.set(material, receiver);
     }
     reservedBytes += bytes;
   }
@@ -62,7 +66,7 @@ export function mountRoomIndirect(
     receivers,
     reservedBytes,
     dispose() {
-      for (const {texture} of receivers.values()) texture.dispose();
+      for (const {texture} of new Set(receivers.values())) texture.dispose();
       receivers.clear();
     },
   };
