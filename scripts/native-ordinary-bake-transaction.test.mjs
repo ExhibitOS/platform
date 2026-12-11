@@ -33,6 +33,7 @@ for(const where of ['work','commit']){
    return 'no late success';
   });
   await reached.promise;
+  assert.equal(queries[0][0],'BEGIN ISOLATION LEVEL READ COMMITTED');
   assert.match(queries[1][0],/statement_timeout.*lock_timeout.*idle_in_transaction_session_timeout/);
   assert.match(queries[1][1][0],/^[1-9][0-9]*ms$/);
   controller.abort();
@@ -49,5 +50,6 @@ test('ordinary bake returns a normal connection only after commit',async()=>{
  const client={query:async sql=>events.push(sql),release:discard=>events.push(discard)};
  const value=await nativeBakeTransaction({connect:async()=>client},fence(new AbortController()),async()=>7);
  assert.equal(value,7);
+ assert.equal(events[0],'BEGIN ISOLATION LEVEL READ COMMITTED');
  assert.deepEqual(events.slice(-2),['COMMIT',false]);
 });

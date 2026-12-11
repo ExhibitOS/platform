@@ -117,7 +117,7 @@ export class Auth {
   checkFence();
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new ApiError(401,'AUTH_REQUIRED');
   const authorize=async(client:PoolClient)=>{
-   if(readCommitted)await client.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+   if(readCommitted&&!bakeFence)await client.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
    await client.query(`SELECT pg_advisory_xact_lock${mode==='write' ? '' : '_shared'}(82003)`);
    if(mode!=='read') await client.query('SELECT pg_advisory_xact_lock_shared(82002)');
    const result = await client.query('SELECT s.*,m.role FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN memberships m ON (m.tenant_id,m.user_id)=(s.tenant_id,s.user_id) JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND NOT s.revoked AND s.expires_at>now() AND NOT u.disabled AND t.deleted_at IS NULL',[digest(token)]);

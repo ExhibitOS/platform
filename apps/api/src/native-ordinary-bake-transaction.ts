@@ -25,7 +25,7 @@ export async function nativeBakeTransaction<T>(pool:Pool,fence:NativeBakeFence,w
    client=acquired;
    const remaining=deadlineMs-Date.now();
    if(remaining<1)throw unavailable();
-   await acquired.query('BEGIN');
+   await acquired.query('BEGIN ISOLATION LEVEL READ COMMITTED');
    const sqlBudget=deadlineMs-Date.now();
    if(cancelled||sqlBudget<1)throw unavailable();
    await acquired.query("SELECT set_config('statement_timeout',$1,true),set_config('lock_timeout',$1,true),set_config('idle_in_transaction_session_timeout',$1,true)",[`${sqlBudget}ms`]);
