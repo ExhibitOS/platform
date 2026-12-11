@@ -8,7 +8,7 @@ import {fixtureURL,readOex} from '@exhibitos/spec';
 vi.mock('./drafts/example',()=>({newDraft:()=>({})}));
 vi.mock('./drafts/exhibition-validation.mjs',()=>({validateExhibition:()=>({valid:true})}));
 vi.mock('./drafts/validator',()=>({validateDraft:()=>({valid:true})}));
-import {loadStaticPublication,staticArtworkDetailAttestation,staticDetailAttestation} from './static-publication-source';
+import {currentStaticShadowSource,loadStaticPublication,loadVerifiedHeldShadowPublication,staticArtworkDetailAttestation,staticDetailAttestation,verifiedStaticShadowPublication} from './static-publication-source';
 import {AssetScheduler} from './viewer/loading';
 import {fetchRegisteredMaterialTexture} from './floor-texture-renderer';
 const digest=(b:Uint8Array|string)=>createHash('sha256').update(b).digest('hex');
@@ -22,6 +22,27 @@ function setup(options:{badAssetPath?:boolean;badPublicationPath?:boolean;corrup
  const requests:{path:string;cache:RequestCache|undefined}[]=[];const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{const path=String(input);requests.push({path,cache:init?.cache});const data=path==='/static-publication-index.json'?index:path==='/'+pubPath||path===`/data/${'a'.repeat(64)}.json`?pub:path==='/'+assetPath||path===`/data/${'b'.repeat(64)}.bin`?(options.corruptAsset?Buffer.from('x'.repeat(assetBytes.length)):assetBytes):undefined;return data?new Response(data):new Response(null,{status:404});});vi.stubGlobal('fetch',fetcher);return {requests,assetPath,pubPath,assetId,publicationId,indexDigest:digest(index)};
 }
 describe('static publication content-addressed reads',()=>{
+ it('pins the exact held shadow publication and refuses a retired stage',async()=>{
+  const sample=setup();
+  const stageFetch=globalThis.fetch;
+  const source={publicationId:sample.publicationId,revisionSha256:digest(freezeCanonical({id:'synthetic'})),
+   indexSha256:sample.indexDigest,bodySha256:sample.pubPath.slice(5,-5)};
+  let current=true;
+  const held={source,current:()=>current};
+  const publication=await loadVerifiedHeldShadowPublication(stageFetch,held);
+  expect(currentStaticShadowSource(publication,publication.exhibition)).toEqual(source);
+  expect(verifiedStaticShadowPublication(publication,{...publication.exhibition},source)).toBeUndefined();
+  const proof=verifiedStaticShadowPublication(publication,publication.exhibition,source);
+  const contentCurrent=await proof?.pinContent();
+  expect(contentCurrent?.()).toBe(true);
+  await expect(loadVerifiedHeldShadowPublication(stageFetch,{...held,source:{...source,bodySha256:'0'.repeat(64)}}))
+   .rejects.toThrow('STATIC_SHADOW_STAGE_OWNER');
+  current=false;
+  expect(contentCurrent?.()).toBe(false);
+  expect(currentStaticShadowSource(publication,publication.exhibition)).toBeUndefined();
+  await expect(publication.local!.fetcher(`/api/v1/publications/${sample.publicationId}/assets/${sample.assetId}`))
+   .rejects.toThrow('STATIC_SHADOW_STAGE_OWNER');
+ });
  it('validates the active v4 publication before allowing a previous copy to reopen',async()=>{
   const exhibition={id:'synthetic',artworks:[],mediaAssets:[]},publicationId='synthetic-publication',revision=digest(freezeCanonical(exhibition));
   const oldValue={publication:{id:publicationId,status:'published',revisionSha256:revision},exhibition,assets:[]},activeValue={...oldValue,detailAssets:[]};
