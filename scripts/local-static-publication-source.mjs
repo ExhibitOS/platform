@@ -68,10 +68,10 @@ const exactKeys=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(val
  Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 // This stage must not already contain companions or a private editor entry.
 // Check the first component after validating the path, including directories.
-const reservedOrdinaryPath=path=>{
- const first=path.split('/',1)[0].toLowerCase();
- return first===shadowNamespace||first==='studio.html';
-};
+const firstComponent=path=>path.split('/',1)[0].toLowerCase();
+const reservedShadowPath=path=>firstComponent(path)===shadowNamespace;
+const reservedEditorPath=path=>firstComponent(path)==='studio.html';
+const reservedOrdinaryPath=path=>reservedShadowPath(path)||reservedEditorPath(path);
 
 /** Reusable admission for the exact Native-borrowed cwd before reads or writes. */
 export function ordinaryStageRootGuard(rootIdentity,{cancelled=()=>false}={}){
@@ -276,6 +276,85 @@ export async function finalizeOrdinaryStaticShadowStage(stage,preparation,curren
  }finally{
   preparation?.retire?.();
  }
+}
+
+/** Verify a completed local view-only output from an authenticated Native job.
+ * The caller owns current job/receipt authority. This only checks its bytes
+ * and does not make the private companion namespace accessible to generic reads.
+ */
+export function verifiedPrivateStaticShadowPublicationSource(request,{cancelled=()=>false}={}){
+ return verifiedShadowOutput(request,cancelled,false);
+}
+
+/** A missing descriptor is valid only when the caller already verified
+ * explicit retired absence for the exact completed job.
+ */
+export function verifiedPrivateStaticShadowAbsenceSource(request,{cancelled=()=>false}={}){
+ return verifiedShadowOutput(request,cancelled,true);
+}
+
+async function verifiedShadowOutput(request,cancelled,absent){
+ if(!exactKeys(request,['sourceDir','rootIdentity','sourceManifestSha256','indexSha256','publicationId','revisionSha256']))fail();
+ const {sourceDir,rootIdentity,sourceManifestSha256,indexSha256,publicationId,revisionSha256}=request;
+ if(typeof sourceDir!=='string'||resolve(sourceDir)!==sourceDir||typeof publicationId!=='string'||!publicationId||
+    ![sourceManifestSha256,indexSha256,revisionSha256].every(value=>typeof value==='string'&&sha.test(value)))fail();
+ const checkRoot=pinnedOrdinaryRoot(sourceDir,rootIdentity,cancelled);
+ const pins={sourceManifestSha256,indexSha256,publicationId,revisionSha256};
+ const verified=await verifyTree(sourceDir,pins,cancelled,checkRoot,absent?reservedOrdinaryPath:reservedEditorPath);
+ const readManifest=async()=>{
+  const bytes=await readRegular(sourceDir,'static-export-manifest.json',manifestLimit,cancelled,checkRoot);
+  if(!bytes.equals(verified.manifestBytes))fail();
+  return bytes;
+ };
+ const result=absent?await privateShadowAbsence(verified,pins,readManifest):await privateShadowPublication(verified,pins,readManifest);
+ await checkRoot();
+ return result;
+}
+
+async function privateShadowPublication(verified,pins,readManifest){
+ const {sourceManifestSha256}=pins;
+ if(verified.entries.size+1>entryLimit||verified.total+verified.manifestBytes.length>totalLimit)fail();
+ const source=await ordinaryViewOnlySource(verified.entries,verified.read,pins);
+ const paths=[...verified.entries.keys()];
+ const first=paths.findIndex(reservedShadowPath);
+ if(first<1)fail();
+ const memberPaths=paths.slice(first);
+ const [descriptorPath]=memberPaths;
+ const descriptorEntry=verified.entries.get(descriptorPath);
+ if(descriptorPath!==`${shadowNamespace}/${descriptorEntry.sha256}.json`)fail();
+ let descriptor;try{descriptor=JSON.parse(await verified.read(descriptorPath));}
+ catch(error){if(error.message==='REFRESH_CANCELLED')throw error;fail();}
+ const keys=['version','source','inventorySha256','projectionPolicySha256','variants'];
+ const unmarked=exactKeys(descriptor,keys);
+ const marked=exactKeys(descriptor,[...keys,'projectionMath'])&&descriptor.projectionMath==='binary64-v1';
+ if((!unmarked&&!marked)||
+    !exactKeys(descriptor.source,['publicationId','revisionSha256','indexSha256','bodySha256'])||
+    descriptor.version!==1||![descriptor.inventorySha256,descriptor.projectionPolicySha256].every(value=>typeof value==='string'&&sha.test(value))||
+    !Array.isArray(descriptor.variants)||descriptor.variants.length!==2||
+    descriptor.variants[0]?.quality!=='compact'||descriptor.variants[1]?.quality!=='detailed')fail();
+ const expected=shadowResources(source,descriptor);
+ const sorted=[...expected.keys()].sort();
+ if(!sorted.length||memberPaths.length!==sorted.length+1||sorted.some((sha256,i)=>{
+  const path=`${shadowNamespace}/${sha256}.bin`,entry=verified.entries.get(path);
+  return memberPaths[i+1]!==path||entry?.sha256!==sha256||entry.bytes!==expected.get(sha256);
+ }))fail();
+
+ const ordinary=new Set(paths.slice(0,first)),companions=new Set(memberPaths);
+ const read=path=>{if(!ordinary.has(path))return Promise.reject(Error('REFRESH_SOURCE_INVALID'));return verified.read(path);};
+ const readMember=path=>{if(!companions.has(path))return Promise.reject(Error('REFRESH_SOURCE_INVALID'));return verified.read(path);};
+ return {
+  entries:new Map([...ordinary].map(path=>[path,Object.freeze({...verified.entries.get(path)})])),read,
+  shadow:Object.freeze({manifestSha256:sourceManifestSha256,source,memberPaths:Object.freeze(memberPaths),readManifest,readMember}),
+ };
+}
+
+async function privateShadowAbsence({entries,read,manifestBytes,total},pins,readManifest){
+ if(entries.size+1>entryLimit||total+manifestBytes.length>totalLimit)fail();
+ const source=await ordinaryViewOnlySource(entries,read,pins);
+ return {
+  entries:new Map([...entries].map(([path,entry])=>[path,Object.freeze({...entry})])),read,
+  shadow:Object.freeze({manifestSha256:pins.sourceManifestSha256,source,readManifest}),
+ };
 }
 
 // The retained private-editor export is recognized only by its complete known

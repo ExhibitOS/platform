@@ -57,7 +57,8 @@ test('ordinary bake stage requires a held root and exact view-only source',async
   '--input-type=module','--eval',`
    import assert from 'node:assert/strict';
    import {readdir,readFile,writeFile} from 'node:fs/promises';
-   import {verifiedOrdinaryBaseStage,ordinaryBaseShadowPlanSource,finalizeOrdinaryStaticShadowStage} from ${JSON.stringify(moduleUrl)};
+   import {verifiedOrdinaryBaseStage,ordinaryBaseShadowPlanSource,finalizeOrdinaryStaticShadowStage,
+    verifiedPrivateStaticShadowPublicationSource,verifiedPrivateStaticShadowAbsenceSource} from ${JSON.stringify(moduleUrl)};
    const pins=JSON.parse(process.argv[1]);
    ${checks}
   `,JSON.stringify(pins),
@@ -93,7 +94,35 @@ test('ordinary bake stage requires a held root and exact view-only source',async
   assert.equal((await readdir('.')).includes('local-static-shadow'),false);
   assert.equal(taken&&retired,true);
   await assert.rejects(finalizeOrdinaryStaticShadowStage(stage,prepared,()=>true),/REFRESH_SOURCE_INVALID/);
+  const completed={...pins,sourceDir:process.cwd()};
+  await assert.rejects(verifiedPrivateStaticShadowPublicationSource(completed),/REFRESH_SOURCE_INVALID/);
+  const absence=await verifiedPrivateStaticShadowAbsenceSource(completed);
+  assert.deepEqual(await absence.shadow.readManifest(),before);
  `);
+ await run(pins,`
+  const stage=await verifiedOrdinaryBaseStage(pins);
+  const data=Buffer.from('raster');
+  const resource={sha256:${JSON.stringify(hash(Buffer.from('raster')))},bytes:data.length};
+  const descriptor={version:1,source:stage.source,inventorySha256:'c'.repeat(64),projectionPolicySha256:'d'.repeat(64),
+   variants:['compact','detailed'].map(quality=>({quality,projections:[{resource}]}))};
+  const preparation={status:'ready',base:{source:stage.source,manifestSha256:stage.manifestSha256},retire(){},
+   take(){return {status:'complete',canonicalBake:JSON.stringify(descriptor),resources:[{sha256:resource.sha256,data}]};}};
+  const result=await finalizeOrdinaryStaticShadowStage(stage,preparation,()=>true);
+  assert.equal(result.status,'complete');
+  const completed={...pins,sourceDir:process.cwd(),sourceManifestSha256:result.manifestSha256};
+  const output=await verifiedPrivateStaticShadowPublicationSource(completed);
+  const [descriptorPath,resourcePath]=output.shadow.memberPaths;
+  assert.equal(JSON.parse(await output.shadow.readMember(descriptorPath)).source.bodySha256,stage.bodySha256);
+  assert.deepEqual(await output.shadow.readMember(resourcePath),data);
+  await assert.rejects(output.read(descriptorPath),/REFRESH_SOURCE_INVALID/);
+  await assert.rejects(output.shadow.readMember('index.html'),/REFRESH_SOURCE_INVALID/);
+  await assert.rejects(verifiedPrivateStaticShadowAbsenceSource(completed),/REFRESH_SOURCE_INVALID/);
+  await assert.rejects(verifiedPrivateStaticShadowPublicationSource({...completed,revisionSha256:'e'.repeat(64)}),/REFRESH_SOURCE_INVALID/);
+  await writeFile(resourcePath,'broken');
+  await assert.rejects(output.shadow.readMember(resourcePath),/REFRESH_SOURCE_INVALID/);
+ `);
+ await rm(join(root,'local-static-shadow'),{recursive:true});
+ await writeManifest(manifest);
  const reserved=member('Local-Static-Shadow/old.json',Buffer.from('{}'));
  await mkdir(join(root,'Local-Static-Shadow'));
  await writeFile(join(root,reserved.path),reserved.body);
