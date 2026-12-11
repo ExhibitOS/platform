@@ -2,7 +2,7 @@
 import type * as Three from 'three';
 import type {Exhibition} from '@exhibitos/spec';
 import {coupleFixtureEmission} from './fixture-emission';
-import {furnishingsFor,hasDefaultRoomLighting,lightDetailsFor,lightDetailsOrientation,lightDetailsTarget,resolveTrackSpotAiming,spaceLightingFor,validateStudioLightDetails,type TrackSpotAimingSuccess} from '@exhibitos/studio-contract';
+import {furnishingsFor,hasDefaultRoomLighting,lightDetailsFor,lightDetailsOrientation,lightDetailsTarget,resolveTrackSpotAiming,spaceLightingFor,stockSpotFixtureOrientation,validateStudioLightDetails,type StaticSpotProjectionMath,type TrackSpotAimingSuccess} from '@exhibitos/studio-contract';
 
 /** Local defaults and contained fills do not select the exhibition-wide fallback. */
 export function hasAuthoredGalleryLighting(document: Exhibition): boolean {
@@ -75,7 +75,7 @@ export function installLightFixtureGate(
 /** Opt-in bodies are simple non-shadow-casting visual geometry, not an optical model.
  * Stored RGB remains authoritative. No K conversion, new light or shadow is created here.
  */
-export function installLightDetails(three:typeof Three,document:Exhibition,rooms:ReadonlyMap<string,Three.Group>,lights:ReadonlyMap<string,{light:Three.Light}>,editing:boolean){
+export function installLightDetails(three:typeof Three,document:Exhibition,rooms:ReadonlyMap<string,Three.Group>,lights:ReadonlyMap<string,{light:Three.Light}>,editing:boolean,stockFixtureMath?:StaticSpotProjectionMath){
   if(!validateStudioLightDetails(document).valid)throw Error('LIGHT_DETAILS_INVALID');
   // Resolve every active known joint before touching any live light. Both the
   // Viewer and CPU inventory use this same Shared solution in ROOM-local space.
@@ -107,7 +107,9 @@ export function installLightDetails(three:typeof Three,document:Exhibition,rooms
     }
     let fixtureMeshes=0,guideCount=0;
     if(entry.fixture!=='none'){
-      const group=new three.Group();group.position.fromArray(item.transform.position);group.quaternion.fromArray(lightDetailsOrientation(document,item,entry));group.scale.fromArray(item.transform.scale);group.userData.lightId=item.id;parent.add(group);groups.push(group);
+      const group=new three.Group();group.position.fromArray(item.transform.position);
+      group.quaternion.fromArray(stockSpotFixtureOrientation(document,item,entry,editing?undefined:stockFixtureMath));
+      group.scale.fromArray(item.transform.scale);group.userData.lightId=item.id;parent.add(group);groups.push(group);
       const bodyMaterial=material('body',()=>new three.MeshStandardMaterial({color:'#2d3538',roughness:.8,metalness:.1})),lensMaterial=material('lens:'+item.id,()=>new three.MeshStandardMaterial({color:'#eee8db',roughness:.35,metalness:0})) as Three.MeshStandardMaterial;
       if(entry.fixture==='panel'){
         const body=new three.Mesh(geometry('box',()=>new three.BoxGeometry(1,1,1)),bodyMaterial),lens=new three.Mesh(geometry('plane',()=>new three.PlaneGeometry(1,1)),lensMaterial);

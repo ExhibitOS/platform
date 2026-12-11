@@ -3,6 +3,7 @@ import type {Exhibition} from '@exhibitos/spec';
 import {alignedDoorPair, lightDetailsFor, roomCeilingFillDimensions, type LightDetails} from '@exhibitos/studio-contract';
 import type * as Three from 'three';
 import {applyRoomIndirect, type mountRoomIndirect} from './room-indirect';
+import {hasDiffuseFloorReferenceEnvironmentHook} from './render-quality';
 import {createUpperAngularLighting} from './upper-angular-lighting';
 
 const passageMetres = .5;
@@ -15,6 +16,14 @@ const lightEnd = '#include <lights_fragment_end>';
 const ceilingReturnFraction = .12;
 const ceilingReturnLimit = .3;
 const directAreaCall = 'RE_Direct_RectArea( rectAreaLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+type Shader = Parameters<Three.Material['onBeforeCompile']>[0];
+export type StaticShadowReceiverLighting = Readonly<{
+  current(): boolean;
+  key: Three.Material['customProgramCacheKey'];
+  fallback(): Readonly<Pick<Three.Material, 'onBeforeCompile' | 'customProgramCacheKey'>>;
+  compose(shader: Shader, renderer: Three.WebGLRenderer, inject: (draft: Shader, lighting: string) => boolean): boolean;
+}>;
+
 const materialHooks = new WeakMap<Three.Material, Three.Material['onBeforeCompile']>();
 export const hasCeilingFillMaterialHook = (material: Three.Material) =>
   materialHooks.get(material) === material.onBeforeCompile;
@@ -154,12 +163,14 @@ export function installCeilingFillMask(
   const fragment = three.ShaderChunk.lights_fragment_begin;
   if (!fragment.includes(directAreaCall)) throw Error('ROOM_CEILING_FILL_SHADER');
   const materials = new Map<Three.Material, () => void>();
+  const receivers = new WeakMap<Three.Material, StaticShadowReceiverLighting>();
   const indices = new Map([...byObject.keys()].map((light, i) => [light, i]));
   const definitions = [...byObject.values()].join('\n');
   let previousAssignments: string | undefined, previousAngularAssignments: string | undefined;
-  let sourceKey = '', injectedLighting = '';
+  let sourceKey = '', injectedLighting = '', retired = false;
 
   const prepare = (camera: Three.Camera) => {
+    if (retired) return;
     const order: Three.RectAreaLight[] = [], spots: Three.SpotLight[] = [], receiving = new Set<Three.Material>();
     // Three r186 gathers lights in visible scene traversal order. Its stable
     // shadow/map sort leaves the relative order of passive RectAreaLights intact.
@@ -205,18 +216,19 @@ export function installCeilingFillMask(
     for (const material of receiving) {
       if (materials.has(material)) continue;
       const before = material.onBeforeCompile, key = material.customProgramCacheKey;
+      const admittedPredecessor = key === three.Material.prototype.customProgramCacheKey &&
+        (before === three.Material.prototype.onBeforeCompile || hasDiffuseFloorReferenceEnvironmentHook(material));
       const baseKey = key.call(material);
       const indirect = indirectReceivers?.get(material);
       const ceilingReturn = indirect ? undefined : ceilingReturns.get(material);
-      const hook: Three.Material['onBeforeCompile'] = (shader, renderer) => {
-        before.call(material, shader, renderer);
+      const finish = (shader: Shader) => {
         // Three retains one uniform dictionary per material, even when
         // switching between cached programs with different visible light rosters.
         upperAngular?.applyUniform(shader.uniforms);
         if (previousAngularAssignments && upperAngular) {
           shader.fragmentShader = upperAngular.definitions + '\n' + shader.fragmentShader;
         }
-        shader.fragmentShader = definitions + '\n' + shader.fragmentShader.replace(lightChunk, injectedLighting);
+        shader.fragmentShader = definitions + '\n' + shader.fragmentShader;
         if (indirect) applyRoomIndirect(shader, indirect.uniforms);
         if (ceilingReturn) {
           shader.uniforms.exhibitosCeilingIrradiance = ceilingReturn.irradiance;
@@ -226,7 +238,31 @@ export function installCeilingFillMask(
             }`);
         }
       };
+      const hook: Three.Material['onBeforeCompile'] = (shader, renderer) => {
+        before.call(material, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(lightChunk, injectedLighting);
+        finish(shader);
+      };
       const ownedKey = () => baseKey + '|exhibitos-ceiling-fill-v1|' + sourceKey + (indirect ? '|room-indirect-rgba8' : ceilingReturn ? '|diffuse-underside' : '');
+      if (admittedPredecessor) {
+        const receiver: StaticShadowReceiverLighting = {
+          current: () => receivers.get(material) === receiver,
+          key: ownedKey,
+          fallback: () => ({onBeforeCompile: before, customProgramCacheKey: key}),
+          compose(shader, renderer, inject) {
+            if (!receiver.current() || !injectedLighting) return false;
+            const draft = {...shader, uniforms: {...shader.uniforms}};
+            before.call(material, draft, renderer);
+            if (draft.fragmentShader.split(lightEnd).length !== 2 || !inject(draft, injectedLighting)) return false;
+            finish(draft);
+            shader.vertexShader = draft.vertexShader;
+            shader.fragmentShader = draft.fragmentShader;
+            Object.assign(shader.uniforms, draft.uniforms);
+            return true;
+          },
+        };
+        receivers.set(material, receiver);
+      }
       material.onBeforeCompile = hook;
       material.customProgramCacheKey = ownedKey;
       const retire = () => {
@@ -235,6 +271,7 @@ export function installCeilingFillMask(
         if (materialHooks.get(material) === hook) materialHooks.delete(material);
         material.removeEventListener('dispose', onMaterialDispose);
         materials.delete(material);
+        receivers.delete(material);
         material.needsUpdate = true;
       };
       const onMaterialDispose = () => {
@@ -249,6 +286,7 @@ export function installCeilingFillMask(
     }
   };
   const dispose = (releaseContact?: () => void) => {
+    retired = true;
     // Contact wraps this shader hook and must restore it before this pass
     // removes its own hook and disposal listener.
     try {
@@ -257,5 +295,9 @@ export function installCeilingFillMask(
       for (const retire of materials.values()) retire();
     }
   };
-  return {prepare, dispose, hasUpperAngular: !!upperAngular};
+  const receiverFor = (material: Three.Material) => {
+    const receiver = receivers.get(material);
+    if (receiver?.key === material.customProgramCacheKey && hasCeilingFillMaterialHook(material)) return receiver;
+  };
+  return {prepare, dispose, receiverFor, hasUpperAngular: !!upperAngular};
 }

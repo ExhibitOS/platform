@@ -4,7 +4,7 @@ import type {ClosedBoxSpotDepth} from './closed-box-shadow';
 import type {Exhibition} from '@exhibitos/spec';
 import {selectShadowDependencies,shadowReceiverRegions} from './shadow-interest';
 import type {AssetPeakBudget} from './loading';
-import {hasCeilingFillMaterialHook} from './ceiling-fill';
+import {hasCeilingFillMaterialHook,type StaticShadowReceiverLighting} from './ceiling-fill';
 import {hasDiffuseFloorReferenceEnvironmentHook} from './render-quality';
 
 // Installed r186 PCF uses one RGBA8 target and one uint32 depth texture, no mipmaps.
@@ -42,9 +42,11 @@ const supportMaterialHooks=new WeakMap<THREE.Material,THREE.Material['onBeforeCo
  * material marker or another caller's shader with the same name. */
 export const hasSupportContactMaterialHook=(material:THREE.Material)=>
   supportMaterialHooks.get(material)===material.onBeforeCompile;
+// undefined: no pair held for this mesh; false: a held pair is not intact.
+export type ReadLiveShadowHooks = (mesh:THREE.Mesh)=>(()=>boolean)|false|undefined;
 export type ShadowCandidate = {light: THREE.DirectionalLight | THREE.SpotLight; room: THREE.Object3D;authoredCastShadow?:boolean;sourceLightId?:string;targetPlacementId?:string;sculptureRoom?:Exhibition['rooms'][number]['dimensions']};
 export type ShadowSourceReport = {sourceLightId?:string;targetPlacementId?:string;casters:number;triangles:number;depthDraws:number;targetCasters:number;targetTriangles:number;omittedTargetCasters:number};
-export type ShadowReport = {depthTriangles?:number;depthDraws?:number;mode:'bounded'|'compact'|'budget'|'unavailable';mapSize:number;casters:number;triangles:number;updates:number;omittedCasters:number;sourceLightId?:string;targetPlacementId?:string;targetCasters?:number;targetTriangles?:number;omittedTargetCasters?:number;mapCount?:number;mapBytes?:number;requestedSources?:number;deferredSources?:number;sources?:ShadowSourceReport[]};
+export type ShadowReport = {depthTriangles?:number;depthDraws?:number;mode:'bounded'|'compact'|'budget'|'unavailable'|'suspended';mapSize:number;casters:number;triangles:number;updates:number;omittedCasters:number;sourceLightId?:string;targetPlacementId?:string;targetCasters?:number;targetTriangles?:number;omittedTargetCasters?:number;mapCount?:number;mapBytes?:number;requestedSources?:number;deferredSources?:number;sources?:ShadowSourceReport[]};
 
 /** Inspect referenced positions, including arbitrarily oriented planes. No welding,
  * geometry edits or per-frame scan. Degenerate/deformed surfaces keep native policy. */
@@ -81,7 +83,7 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
   candidates:ShadowCandidate[],compact:boolean,availableBytes:number,report:(value:ShadowReport)=>void,worldBounds?:THREE.Box3,maxDepthDraws=Infinity,triangleLimits={shadowCasterTriangles:SHADOW_TRIANGLE_LIMIT,shadowDepthTriangles:SHADOW_TRIANGLE_LIMIT},closedBoxDepth?:ClosedBoxSpotDepth) {
   if(Object.values(triangleLimits).some(value=>!Number.isSafeInteger(value)||value<1))throw Error('SHADOW_POLICY_INVALID');
   const fixedWorld=worldBounds&&!worldBounds.isEmpty()&&[...worldBounds.min.toArray(),...worldBounds.max.toArray()].every(Number.isFinite)?worldBounds.clone():undefined;
-  let dirty=true,disposed=false,updates=0,selected:ShadowCandidate|undefined,capture:THREE.Box3|undefined;
+  let dirty=true,disposed=false,suspended=false,updates=0,selected:ShadowCandidate|undefined,capture:THREE.Box3|undefined;
   type Plan={candidate:ShadowCandidate;capture:THREE.Box3};
   let plans:Plan[]=[],requestedSources=0,deferredSources=0,sourceReports:ShadowSourceReport[]=[];
   const anchors=new Map<ShadowCandidate['light'],THREE.Vector3>();
@@ -111,7 +113,7 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
   };
   const original={enabled:renderer.shadowMap.enabled,autoUpdate:renderer.shadowMap.autoUpdate,type:renderer.shadowMap.type};
   const flags=new Map<THREE.Mesh,{cast:boolean;receive:boolean}>();
-  const hooks=new Map<THREE.Mesh,{before:THREE.Mesh['onBeforeShadow'];after:THREE.Mesh['onAfterShadow'];ownedBefore:THREE.Mesh['onBeforeShadow'];ownedAfter:THREE.Mesh['onAfterShadow']}>();
+  const hooks=new Map<THREE.Mesh,{before:THREE.Mesh['onBeforeShadow'];after:THREE.Mesh['onAfterShadow'];ownedBefore:THREE.Mesh['onBeforeShadow'];ownedAfter:THREE.Mesh['onAfterShadow'];current:()=>boolean}>();
   const depthSides=new Map<THREE.Material,{original:THREE.Side;conditional?:THREE.Side}>();
   const restoreDepth=(material:THREE.Material)=>{
     const owned=depthSides.get(material);
@@ -156,7 +158,10 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
       if(!depthSides.has(depth))depthSides.set(depth,{original:depth.side,conditional:planar?undefined:material.side});depth.side=material.side;
     };
     const ownedAfter:THREE.Mesh['onAfterShadow']=(...args)=>restoreDepth(args[5]);
-    hooks.set(mesh,{before,after,ownedBefore,ownedAfter});mesh.onBeforeShadow=ownedBefore;mesh.onAfterShadow=ownedAfter;
+    const current=()=>!disposed&&!suspended&&hooks.get(mesh)?.current===current&&depthSides.size===0&&
+      mesh.onBeforeShadow===ownedBefore&&mesh.onAfterShadow===ownedAfter;
+    hooks.set(mesh,{before,after,ownedBefore,ownedAfter,current});
+    mesh.onBeforeShadow=ownedBefore;mesh.onAfterShadow=ownedAfter;
   };
   let priorLight:ShadowCandidate['light']|undefined,priorAnchor:THREE.Vector3|undefined;
   const priority=(mesh:THREE.Mesh)=>{
@@ -217,7 +222,7 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
   const canEmit=(candidate:ShadowCandidate)=>candidate.light.visible&&candidate.light.intensity>0;
   const flush=(camera?:THREE.Camera)=>{
     afterRender();
-    if(disposed)return;
+    if(disposed||suspended)return;
     if(camera){
       view=camera;camera.updateWorldMatrix(true,false);
       const position=camera.getWorldPosition(new three.Vector3());
@@ -389,7 +394,28 @@ export function installBoundedShadows(three:typeof THREE,renderer:THREE.WebGLRen
       plans=plans.slice(0,capacity);selected=plans[0]?.candidate;
     }
   };
-  return {flush,afterRender,dependencies,setAvailableBytes,invalidate:()=>{if(!disposed)dirty=true;},dispose};
+  // The frame owner decides when the complete baked binding is ready. This
+  // only transfers live-pass ownership; it does not change the allocated budget.
+  const setSuspended=(next:boolean)=>{
+    if(disposed||suspended===next)return;
+    suspended=next;dirty=true;
+    if(!suspended)return;
+    renderer.shadowMap.enabled=false;
+    renderer.shadowMap.needsUpdate=false;
+    restoreFlags();
+    for(const {candidate} of plans)releaseMap(candidate.light);
+    plans=[];selected=undefined;capture=undefined;captureAnchor=undefined;
+    viewRotation=undefined;captureProjection=undefined;checkedCompactPosition=undefined;
+    view=undefined;localSources=undefined;omittedLast=0;
+    requestedSources=0;deferredSources=0;sourceReports=[];receiverBounds=[];
+    anchors.clear();dependencyCaches.clear();
+    emit('suspended');
+  };
+  const readMountedShadowHooks:ReadLiveShadowHooks=mesh=>{
+    const held=hooks.get(mesh);
+    return held ? held.current()&&held.current : undefined;
+  };
+  return {flush,afterRender,dependencies,setAvailableBytes,setSuspended,readMountedShadowHooks,invalidate:()=>{if(!disposed)dirty=true;},dispose};
 }
 
 /** Off-room lazy assets are independent of the settled required display set.
@@ -427,7 +453,11 @@ const VIEW_CONTACT_LIMIT=8,CONTACT_MATERIAL_LIMIT=16,CONTACT_MATRIX_LIMIT=64;
 /** Receiver shading owns bounded material-scoped uniforms for its lifetime.
  * View changes update masks without retiring programs, meshes or textures. */
 export function installSupportContactShadows(three:typeof THREE,initialContacts:readonly SupportContact[],
-  compact:boolean,report:(value:{activeContacts:number;activeTriangles:number;drawCalls:number;textureBytes:number;uniformBytes:number;materials:number;programBytes:null})=>void){
+  compact:boolean,report:(value:{activeContacts:number;activeTriangles:number;drawCalls:number;textureBytes:number;uniformBytes:number;materials:number;programBytes:null})=>void,
+  playback?:{
+    ceilingReceiver?:(material:THREE.Material)=>StaticShadowReceiverLighting|undefined;
+    ownsBakedReceiver:(material:THREE.Material)=>boolean;
+  }){
   // Bound world masks independently of camera ranking. Each physical material
   // still uploads at most eight matrices; no extra shader loops, draws or textures.
   const matrixPool=Array.from({length:CONTACT_MATRIX_LIMIT},()=>new three.Matrix4());
@@ -436,11 +466,15 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
     exhibitosContactCount:{value:0},exhibitosContactOpacity:{value:compact?.18:.14},
   });
   type Uniforms=ReturnType<typeof makeUniforms>;
-  type Hook={before:THREE.Material['onBeforeCompile'];key:THREE.Material['customProgramCacheKey'];owned:THREE.Material['onBeforeCompile'];ownedKey:THREE.Material['customProgramCacheKey'];hadMarker:boolean;marker:unknown;uniforms:Uniforms};
+  type Hook={before:THREE.Material['onBeforeCompile'];key:THREE.Material['customProgramCacheKey'];owned:THREE.Material['onBeforeCompile'];ownedKey:THREE.Material['customProgramCacheKey'];hadMarker:boolean;marker:unknown;uniforms:Uniforms;lighting?:StaticShadowReceiverLighting};
   const hooks=new Map<THREE.Material,Hook>();let contacts=initialContacts,disposed=false,active:SupportContact[]=[];
+  let needsBakedFallback=false;
   let lastView:THREE.Matrix4|undefined,lastProjection:THREE.Matrix4|undefined,refreshWorld=true;
   type Row={row:SupportContact;matrix:THREE.Matrix4};
   let membership=new Map<THREE.Material,Row[]>(),receiverBounds=new Map<THREE.Material,THREE.Box3[]>();
+  let pinnedReceivers:Map<THREE.Material,ReadonlySet<SupportContact>>|undefined;
+  let membershipTruncated=false;
+  const truncatedMaterials=new Set<THREE.Material>();
   const roomMatrices=new Map<THREE.Group,THREE.Matrix4>();
   const visibility=new Map<SupportContact,boolean>();
   const attachedVisible=(node:THREE.Object3D,room:THREE.Group)=>{
@@ -472,8 +506,11 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
       material.customProgramCacheKey!==three.Material.prototype.customProgramCacheKey))return;
     const uniforms=makeUniforms(),before=material.onBeforeCompile,key=material.customProgramCacheKey;
     const baseKey=key.call(material),ceilingFill=hasCeilingFillMaterialHook(material);
-    const owned:THREE.Material['onBeforeCompile']=(shader,renderer)=>{
-      before.call(material,shader,renderer);Object.assign(shader.uniforms,uniforms);
+    const admittedCeiling=playback?.ceilingReceiver?.(material);
+    const stock=key===three.Material.prototype.customProgramCacheKey&&
+      (before===three.Material.prototype.onBeforeCompile||hasDiffuseFloorReferenceEnvironmentHook(material));
+    const applyContact=(shader:Parameters<THREE.Material['onBeforeCompile']>[0])=>{
+      Object.assign(shader.uniforms,uniforms);
       shader.vertexShader='varying vec3 vExhibitosContactWorld;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
         vec4 contactWorld=vec4(transformed,1.0);
         #ifdef USE_BATCHING
@@ -512,8 +549,37 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
         outgoingLight*=1.0-contactStrength*exhibitosContactOpacity;
         #include <opaque_fragment>`);
     };
+    const owned:THREE.Material['onBeforeCompile']=(shader,renderer)=>{
+      before.call(material,shader,renderer);
+      applyContact(shader);
+    };
     const ownedKey=()=>(ceilingFill?key.call(material):baseKey)+'|exhibitos-support-contact-v3';
-    const hook={before,key,owned,ownedKey,uniforms,hadMarker:Object.hasOwn(material.userData,'exhibitosSupportContact'),marker:material.userData.exhibitosSupportContact};
+    const hook:Hook={before,key,owned,ownedKey,uniforms,hadMarker:Object.hasOwn(material.userData,'exhibitosSupportContact'),marker:material.userData.exhibitosSupportContact};
+    if(playback&&(stock||admittedCeiling)){
+      hook.lighting={
+        current:()=>!disposed&&hooks.get(material)===hook&&(admittedCeiling?.current()??true)&&
+          material.userData.exhibitosSupportContact===uniforms,
+        key:ownedKey,
+        fallback:()=>admittedCeiling&&!admittedCeiling.current()
+          ? admittedCeiling.fallback()
+          : {onBeforeCompile:before,customProgramCacheKey:key},
+        compose(shader,renderer,inject){
+          if(!hook.lighting?.current()||material.userData.exhibitosSupportContact!==uniforms)return false;
+          const draft={...shader,uniforms:{...shader.uniforms}};
+          if(!admittedCeiling)before.call(material,draft,renderer);
+          const applied=admittedCeiling
+            ? admittedCeiling.compose(draft,renderer,inject)
+            : inject(draft,three.ShaderChunk.lights_fragment_begin);
+          if(!applied||draft.vertexShader.split('#include <worldpos_vertex>').length!==2||
+            draft.fragmentShader.split('#include <opaque_fragment>').length!==2)return false;
+          applyContact(draft);
+          shader.vertexShader=draft.vertexShader;
+          shader.fragmentShader=draft.fragmentShader;
+          Object.assign(shader.uniforms,draft.uniforms);
+          return true;
+        },
+      };
+    }
     hooks.set(material,hook);material.onBeforeCompile=owned;material.customProgramCacheKey=ownedKey;
     material.userData.exhibitosSupportContact=uniforms;supportMaterialHooks.set(material,owned);material.needsUpdate=true;
     return hook;
@@ -526,17 +592,19 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
       if(!roomMatrices.get(room)?.equals(room.matrixWorld))refreshWorld=true;
     }
     for(const row of contacts){const live=eligible(row);if(visibility.get(row)!==live)refreshWorld=true;}
-    if(!refreshWorld&&lastView?.equals(camera.matrixWorld)&&lastProjection?.equals(camera.projectionMatrix))return;
+    if(!needsBakedFallback&&!refreshWorld&&lastView?.equals(camera.matrixWorld)&&lastProjection?.equals(camera.projectionMatrix))return;
+    needsBakedFallback=false;
     lastView=camera.matrixWorld.clone();lastProjection=camera.projectionMatrix.clone();
     if(refreshWorld){
       refreshWorld=false;membership=new Map();receiverBounds=new Map();roomMatrices.clear();visibility.clear();
+      membershipTruncated=false;truncatedMaterials.clear();
       for(const room of new Set(contacts.map(row=>row.room)))roomMatrices.set(room,room.matrixWorld.clone());
       const bounds=new Map<THREE.Object3D,THREE.Box3>();let used=0;
       for(const row of contacts){
         const live=eligible(row);visibility.set(row,live);
         // Track every row's visibility even when the bounded matrix pool is
         // full, so unchanged omitted contacts do not force a rebuild per frame.
-        if(used>=CONTACT_MATRIX_LIMIT)continue;
+        if(used>=CONTACT_MATRIX_LIMIT){if(live)membershipTruncated=true;continue;}
         if(!row.position.every(Number.isFinite)||!row.rotation.every(Number.isFinite)||
           Math.abs(row.rotation.reduce((sum,n)=>sum+n*n,0)-1)>.001||![row.width,row.height].every(n=>n>0&&n<=1.8))continue;
         if(row.shape&&(row.shape.kind!=='rectangle'||![row.shape.width,row.shape.height].every(Number.isFinite)||
@@ -558,9 +626,12 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
           for(const material of Array.isArray(node.material)?node.material:[node.material]){
             // Receiver-local admission stays stable when another contact enters
             // the camera view. Visibility only chooses which material is hooked.
-            if(!membership.has(material)&&membership.size>=CONTACT_MATRIX_LIMIT)continue;
+            if(!membership.has(material)&&membership.size>=CONTACT_MATRIX_LIMIT){membershipTruncated=true;continue;}
             const rows=membership.get(material)??[];
-            if(rows.length<VIEW_CONTACT_LIMIT&&!rows.includes(selected))rows.push(selected);
+            if(!rows.includes(selected)){
+              if(rows.length<VIEW_CONTACT_LIMIT)rows.push(selected);
+              else truncatedMaterials.add(material);
+            }
             membership.set(material,rows);
             const boxes=receiverBounds.get(material)??[];if(!boxes.includes(receiverBox))boxes.push(receiverBox);receiverBounds.set(material,boxes);
           }
@@ -571,11 +642,22 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
     const visible=new Map([...membership].filter(([material])=>receiverBounds.get(material)?.some(box=>frustum.intersectsBox(box))));
     for(const h of hooks.values())h.uniforms.exhibitosContactCount.value=0;
     const admitted=new Set<SupportContact>();
+    if(pinnedReceivers&&membershipTruncated)needsBakedFallback=true;
     for(const [material,rows]of visible){
-      if(!hooks.has(material)&&hooks.size>=CONTACT_MATERIAL_LIMIT){
-        const inactive=[...hooks].find(([owned])=>!visible.has(owned));if(inactive)retire(...inactive);
+      const pinned=pinnedReceivers?.get(material);
+      if(pinnedReceivers&&(pinned||playback?.ownsBakedReceiver(material))&&
+        (!pinned||truncatedMaterials.has(material)||rows.some(({row})=>!pinned.has(row)))){
+        needsBakedFallback=true;
+        continue;
       }
-      const h=install(material);if(!h)continue;
+      if(!hooks.has(material)&&hooks.size>=CONTACT_MATERIAL_LIMIT){
+        const inactive=[...hooks].find(([owned])=>!visible.has(owned)&&!pinnedReceivers?.has(owned));if(inactive)retire(...inactive);
+      }
+      const h=install(material);
+      if(!h){
+        if(playback?.ownsBakedReceiver(material))needsBakedFallback=true;
+        continue;
+      }
       rows.forEach((row,index)=>{h.uniforms.exhibitosContactMatrices.value[index]=row.matrix;admitted.add(row.row);});
       h.uniforms.exhibitosContactCount.value=rows.length;
     }
@@ -594,5 +676,57 @@ export function installSupportContactShadows(three:typeof THREE,initialContacts:
     contacts=next;refreshWorld=true;lastView=undefined;
   };
   const dispose=()=>{if(disposed)return;disposed=true;for(const [material,h]of hooks)retire(material,h);active=[];contacts=[];publish();};
-  publish();return {setView,setContacts,dispose};
+  const receiverFor=(material:THREE.Material)=>{
+    const hook=hooks.get(material);
+    if(hook?.lighting?.current()&&material.onBeforeCompile===hook.owned&&material.customProgramCacheKey===hook.ownedKey&&
+      material.userData.exhibitosSupportContact===hook.uniforms)return hook.lighting;
+  };
+  const prepareBakedReceivers=(camera:THREE.Camera,materials:readonly THREE.Material[])=>{
+    if(disposed||!playback||pinnedReceivers)return;
+    setView(camera);
+    if(needsBakedFallback||membershipTruncated)return;
+    const selected=new Map<THREE.Material,ReadonlySet<SupportContact>>();
+    for(const material of materials){
+      if(truncatedMaterials.has(material))return;
+      const rows=membership.get(material);
+      if(rows?.length)selected.set(material,new Set(rows.map(({row})=>row)));
+    }
+    const missing=[...selected].filter(([material,rows])=>rows.size&&!hooks.has(material));
+    if(hooks.size+missing.length>CONTACT_MATERIAL_LIMIT)return;
+    const added:THREE.Material[]=[];
+    const prepared=()=>{
+      for(const [material,rows] of selected){
+        if(!rows.size)continue;
+        if(!hooks.has(material)){
+          const hook=install(material);
+          if(!hook)return false;
+          added.push(material);
+        }
+        if(!receiverFor(material))return false;
+      }
+      return true;
+    };
+    let ready=false;
+    try{ready=prepared();}
+    finally{
+      if(!ready)for(const material of added)retire(material,hooks.get(material)!);
+    }
+    if(!ready)return;
+    pinnedReceivers=selected;
+    publish();
+    return ()=>{
+      if(pinnedReceivers!==selected)return;
+      pinnedReceivers=undefined;
+      lastView=undefined;
+      if(disposed)return;
+      // The baked owner has restored its hooks before releasing this pin.
+      // Keep ordinary contact shading on receivers that are now visible.
+      for(const material of added){
+        const hook=hooks.get(material);
+        if(hook&&hook.uniforms.exhibitosContactCount.value===0)retire(material,hook);
+      }
+      publish();
+    };
+  };
+  publish();return {setView,setContacts,dispose,receiverFor,prepareBakedReceivers,bakedLightingCurrent:()=>!needsBakedFallback};
 }

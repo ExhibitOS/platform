@@ -12,7 +12,7 @@ import {OwnerPreviewBudget} from './owner-preview-budget';
 import {artworkFrameMatrix,fitArtworkFrameGeometry} from './frame-pose';
 import {qualifiedModularPortalTarget,qualifiedRectangularPortalTarget,workspaceFitGeometry} from '@exhibitos/spec/workspace-fit-models';
 import {artworkFrameFit,artworkFrameModel,portalFinishModel} from '@exhibitos/studio-contract';
-import {biasPairedPortalWalls,fitModularPortal,fitRectangularPortal} from './portal-pose';
+import {biasPairedPortalWalls,fitModularPortal,fitRectangularPortal,workspacePortalHostMatrix} from './portal-pose';
 
 /** Validate the loaded original in model coordinates, before applying the room pose. */
 function backedBenchFits(three:typeof Three,model:Three.Object3D,bounds:Three.Box3,seat:StudioBench['dimensions']){
@@ -106,8 +106,7 @@ export async function mountOwnerWorkspacePlacement(options:{three:typeof Three;r
    }
    const height=rectangular?.height??modular?.height??(measured?.profile==='continuous-portal-v1'?measured.openingHeight:portalFinishModel(descriptor.model.sha256,descriptor.model.bytes)?.height);
    if(height===undefined)throw Error('WORKSPACE_PLACEMENT_INVALID');
-   const p=wall.transform.position,q=wall.transform.rotation,wallMatrix=new three.Matrix4().compose(new three.Vector3(...p),new three.Quaternion(...q),new three.Vector3(1,1,1));
-   visual.matrix.copy(wallMatrix.multiply(new three.Matrix4().makeTranslation(opening.offset[0],opening.offset[1]-height/2,0)));visual.matrixAutoUpdate=false;
+   visual.matrix.copy(workspacePortalHostMatrix(three,wall,opening,height));visual.matrixAutoUpdate=false;
   }else if(attachment){
    const doc=candidate as unknown as Exhibition,target=doc.placements.find(p=>p.id===attachment.placementId&&p.roomId===options.roomId),art=doc.artworks.find(a=>a.revisionId===attachment.artworkRevisionId);if(!target||!art)throw Error('WORKSPACE_PLACEMENT_INVALID');
    const measured=workspaceFitGeometry(descriptor),ring=(measured?.profile==='straight-ring-v1'||measured?.profile==='straight-miter-ring-v1')?measured:undefined;
