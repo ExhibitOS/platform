@@ -101,6 +101,7 @@ import {captureMountedStaticShadowDepth} from './viewer/static-shadow-mounted-de
 import {registerStaticShadowArtworkReport} from './viewer/static-shadow-mounted-draws';
 import {privateStaticShadowCompanions} from './viewer/private-static-shadow-companions';
 import {ordinaryShadowViewportCurrent,prepareOrdinaryShadowViewport} from './viewer/ordinary-shadow-viewport';
+import {restoreOrdinaryShadowView} from './viewer/ordinary-shadow-restore';
 import {fittedRenderHooksCurrent,ownFittedDefaultFrame} from './viewer/static-shadow-fitted-frame';
 import {attachOrdinaryStaticShadowPlayback,staticShadowPanelMaterialGroups,type OrdinaryStaticShadowPlaybackPlan} from './viewer/static-shadow-private-playback';
 import {ownsStaticShadowReceiverShader} from './viewer/static-shadow-receiver-pass';
@@ -1697,17 +1698,13 @@ export function GeometryPreview({
       cameraInvalidate.current=editor?()=>{selectedFindBounds?.reset();editor.invalidate();}:null;
       const cameraInteraction=(mode:CameraInteractionMode,forceReset=false,frameToken?:string,resetReason:'hidden'|'unavailable'='unavailable')=>{const bridge=editingRef.current,canvas=renderer.domElement;if(!editor||disposed)return false;if(forceReset&&mode==='object'){editor.invalidate(resetReason);resetCameraMapping();return true;}if(gpuLost||!bridge||bridge.disabled||cameraAppliedToken.current!==frameToken||bridge.document!==document&&!onlyLightColorChanged(document,bridge.document)||canvas.ownerDocument.hidden||canvas.closest('[hidden],[inert]')||canvas.style.visibility==='hidden'||suspendedRef.current||xrActive.current||currentWalkMode.current.walking||seatedBenchRef.current||viewingStyleRef.current!=='free')return false;if(!editor.setCameraMode(mode))return false;controls.touches.ONE=mode==='camera-pan'?three.TOUCH.PAN:three.TOUCH.ROTATE;controls.mouseButtons.LEFT=mode==='camera-pan'?three.MOUSE.PAN:three.MOUSE.ROTATE;return true;};
       cameraInteractionSetter.current=editor?cameraInteraction:null;cameraInteractionCallbacks.current.onCameraInteractionReady?.(cameraInteractionSetter.current);
-      const ownerWindow=renderer.domElement.ownerDocument.defaultView;
-      const restorePagePlayback=(event:PageTransitionEvent)=>{
-        if(event.persisted&&ordinaryShadowPlan?.signal.aborted&&!disposed&&!gpuLost&&!publicDisplayStopped)render();
-      };
-      if(ordinaryShadowPlan)ownerWindow?.addEventListener('pageshow',restorePagePlayback);
+      let releasePagePlayback=()=>{};
       const editorFocus=()=>{if(editorOrbitAvailable())controls.enabled=true;};
       if(editor)window.addEventListener('focus',editorFocus);
       editingSync.current=()=>{syncSelectedFindBounds();const bridge=editingRef.current,changed=syncPreviewLightColors(scriptLights,bridge?.document??document,bridge?.preview,bridge?.previewLightId);if(changed)shadowPass.invalidate();if(bridge)editor?.sync();else {editor?.invalidate();if(changed)render();}};
       if(editingRef.current)editingSync.current();
       release = () => {
-        if(ordinaryShadowPlan)ownerWindow?.removeEventListener('pageshow',restorePagePlayback);
+        releasePagePlayback();
         clearTimeout(playbackDeadline);
         playbackSignal?.removeEventListener('abort',revokePlayback);
         const retiringPlayback=playbackWork?playbackWork.then(retirePlayback):retirePlayback();
@@ -2159,6 +2156,27 @@ export function GeometryPreview({
         setPublicMessage(issue);
         setSceneIssue(issue);
       };
+      if(ordinaryShadowPlan){
+        const canvas=renderer.domElement,ownerDocument=canvas.ownerDocument;
+        const ownerWindow=ownerDocument.defaultView;
+        let restoreGeneration=0;
+        const cancelRestore=()=>{++restoreGeneration;};
+        const restorePagePlayback=(event:PageTransitionEvent)=>{
+          if(!event.persisted||!ordinaryShadowPlan.signal.aborted)return;
+          const generation=++restoreGeneration;
+          const current=()=>generation===restoreGeneration&&!disposed&&!gpuLost&&!publicDisplayStopped&&
+            !abort.signal.aborted&&renderer.domElement===canvas&&canvas.ownerDocument===ownerDocument&&canvas.isConnected;
+          void restoreOrdinaryShadowView(current,()=>checkPublicAvailability(abort.signal),
+            ()=>{if(!ownerDocument.hidden)render();},stopPublicDisplay);
+        };
+        ownerWindow?.addEventListener('pagehide',cancelRestore);
+        ownerWindow?.addEventListener('pageshow',restorePagePlayback);
+        releasePagePlayback=()=>{
+          cancelRestore();
+          ownerWindow?.removeEventListener('pagehide',cancelRestore);
+          ownerWindow?.removeEventListener('pageshow',restorePagePlayback);
+        };
+      }
       const entranceOptionalBodies=new Map<string,Promise<ArrayBuffer>>();
       const readArtworkBytes = async (
         artwork: Document["artworks"][number], inventory: Document["artworks"][number]["assets"][number], taskSignal:AbortSignal, progress?:(bytes:number)=>void, reuseEntranceOptional=true, phase?:(value:string)=>void,
