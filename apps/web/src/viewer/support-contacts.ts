@@ -13,8 +13,18 @@ type Receiver = {group:Three.Group;rectangles:readonly Rectangle[];faceZ:number}
 // 64 shared world matrices (CPU), 16 eight-matrix material uniforms (GPU),
 // bounded reference arrays and cached room transforms; no driver-program claim.
 export const SUPPORT_CONTACT_RESERVE_BYTES=24*1024;
+
+/** The owned depth capture needs the opaque draw state without display shading. */
+export function usesSupportContactShading(document:Pick<Exhibition,'scripts'>,ownedDepthCapture:boolean){
+  return !ownedDepthCapture&&!document.scripts.length;
+}
 export function supportContactFits(used:number,limit:number){
   return used<=limit-SUPPORT_CONTACT_RESERVE_BYTES;
+}
+
+export function updateIdleSupportContact(stockPlaybackPending:boolean,
+  admit:(redraw:()=>void)=>void,redraw:()=>void){
+  if(!stockPlaybackPending)admit(redraw);
 }
 
 /** Stable admission may discard only expendable encoded cache entries. Leave a

@@ -3,20 +3,28 @@ import type {Camera,Material,Object3D,Scene,WebGLRenderer} from 'three';
 
 type Program={program:WebGLProgram|undefined;isReady():boolean};
 export type ArtworkPreparation={textures:number;programs:number;shaderCompletion:'tracked'|'unavailable';geometry:'awaits-draw'};
+export type OwnedStaticDepthArtworkPreparation=Readonly<{
+  renderer:WebGLRenderer;
+  signal:AbortSignal;
+  current:()=>boolean;
+}>;
 
 /** Only the incoming artwork is prepared, inside its existing scheduler slot and
  * reservation. compile() does not upload geometry or guarantee first-draw cost.
  * The captured-program adapter is deliberately tied to Three r186 internals. */
 export async function prepareArtwork(
   three:typeof import('three'),renderer:WebGLRenderer,object:Object3D,camera:Camera,scene:Scene,
-  signal:AbortSignal,unavailable:()=>boolean,timeoutMs=15000,
+  taskSignal:AbortSignal,unavailable:()=>boolean,timeoutMs=15000,ownedStaticDepth?:OwnedStaticDepthArtworkPreparation,
 ):Promise<ArtworkPreparation>{
   const canvas=renderer.domElement,owner=canvas.ownerDocument,context=renderer.getContext();
+  const signal=ownedStaticDepth?AbortSignal.any([taskSignal,ownedStaticDepth.signal]):taskSignal;
   const deadline=performance.now()+timeoutMs;
   let timer:ReturnType<typeof setTimeout>|undefined,rejectWait:((reason:unknown)=>void)|undefined;
   let contextLost=false;
   const check=()=>{
     signal.throwIfAborted();
+    if(ownedStaticDepth&&(ownedStaticDepth.renderer!==renderer||!ownedStaticDepth.current()))
+      throw Error('ARTWORK_PREPARATION_OWNER_REFUSED');
     if(contextLost||unavailable()||context.isContextLost())throw Error('ARTWORK_PREPARATION_UNAVAILABLE');
     if(performance.now()>=deadline)throw Error('ARTWORK_PREPARATION_TIMEOUT');
   };
@@ -35,9 +43,9 @@ export async function prepareArtwork(
   });
   const checkpoint=async(ms:number)=>{
     check();await wait(ms);
-    // Navigation suspension also covers artwork panels, whose incoming detail
-    // must still prepare. Only document visibility suspends this shared work.
-    while(owner.hidden){check();await wait(100);}
+    // Ordinary artwork still waits for visibility. The exact detached depth
+    // producer already owns this renderer and the selected artwork task.
+    while(!ownedStaticDepth&&owner.hidden){check();await wait(100);}
     check();
   };
   signal.addEventListener('abort',interrupt);

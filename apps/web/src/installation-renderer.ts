@@ -45,5 +45,5 @@ export function installDecor(three:typeof Three,document:Exhibition,rooms:Readon
   // Complete validation/allocation precedes mutation, preventing partial previews.
   for(const {mesh,attribute,positions}of updates){(attribute.array as Float32Array).set(positions);attribute.needsUpdate=true;mesh.visible=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();}return issues.length;
  }
- return {groups,pedestals,preview,issues,primitiveCount:resolved.reduce((n,r)=>n+r.primitives.length,0),dispose(){if(disposed)return;disposed=true;for(const g of groups.values())g.removeFromParent();for(const g of geometries)g.dispose();for(const m of materials.values())m.dispose();groups.clear();frames.clear();pedestals.clear();geometries.clear();materials.clear();}};
+ return {groups,pedestals,frameMeshes:(id:string)=>frames.get(id)?.map(batch=>batch.mesh),preview,issues,primitiveCount:resolved.reduce((n,r)=>n+r.primitives.length,0),dispose(){if(disposed)return;disposed=true;for(const g of groups.values())g.removeFromParent();for(const g of geometries)g.dispose();for(const m of materials.values())m.dispose();groups.clear();frames.clear();pedestals.clear();geometries.clear();materials.clear();}};
 }

@@ -49,7 +49,7 @@ function observeGPUCall(png:Uint8Array,blob:Blob,imageIndex:number,callId:number
   }catch{return;}
 }
 /** Each GLB image is served from a predeclared immutable embedded buffer, never a URL supplied by the model. */
-export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, compressed?: {parse(bytes:ArrayBuffer,onLoad:(texture:Texture)=>void,onError:(error:unknown)=>void):void}, acquiredTextures?:readonly Readonly<DetailTextureFeatures>[], mode:'legacy-single'|'gpu-model-v1'='legacy-single') {
+export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, compressed?: {parse(bytes:ArrayBuffer,onLoad:(texture:Texture)=>void,onError:(error:unknown)=>void):void}, acquiredTextures?:readonly Readonly<DetailTextureFeatures>[], mode:'legacy-single'|'gpu-model-v1'='legacy-single', ownedLocalBitmapCurrent?:()=>boolean) {
   const bytes = new Uint8Array(input), view = new DataView(input);
   const reject = (): never => { throw Error('EXTERNAL_RESOURCE_REJECTED'); };
   if (bytes.length < 20 || bytes.length > 33554432 || view.getUint32(0,true) !== 0x46546c67 || view.getUint32(4,true) !== 2 || view.getUint32(8,true) !== bytes.length) reject();
@@ -57,6 +57,8 @@ export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, 
   if (size > 1048576 || size % 4 || 20+size > bytes.length || view.getUint32(16,true) !== 0x4e4f534a) reject();
   const gpuModel=mode==='gpu-model-v1';
   if(gpuModel&&(!compressed||acquiredTextures))reject();
+  const localBitmapOutcomes=!gpuModel&&!acquiredTextures&&ownedLocalBitmapCurrent
+    ?new Map<string,'loaded'|'rejected'>():undefined;
   const pairs=(doc:ReturnType<typeof JSON.parse>,read:(index:number)=>Uint8Array)=>{try{return (gpuModel?embeddedMippedBasisPairs:embeddedBasisPairs)(doc,read);}catch{return reject();}};
   const doc = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(20,20+size)));
   const compressedImages=new Map<string,Uint8Array>();
@@ -77,8 +79,12 @@ export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, 
     firstLoadFailure=`GPU_MODEL_EMBEDDED_${kind}_${index}_${Object.hasOwn(code,name)?code[name]:'UNKNOWN_ERROR'}`;
   };
   let expectedTextures=0;const assertLoaded=()=>{if(disposed)reject();if(textures.size!==expectedTextures){if(firstLoadFailure)throw Error(firstLoadFailure);reject();}},ownsTexture=(texture:Texture)=>ownedTextures.has(texture);
+  // The caller still owns the source pin and the later resource retirement.
+  const localBitmapRejectionConfirmed=()=>!!localBitmapOutcomes&&!disposed&&cleanupOK()&&pending.size===0&&
+    textures.size<expectedTextures&&ownedLocalBitmapCurrent?.()===true&&
+    [...localBitmapOutcomes.values()].includes('rejected');
   const legacyBacking=(value:ArrayBuffer)=>{let backing:ArrayBuffer|undefined=value;return {get bytes(){return backing??reject();},retire(){backing=undefined;retire();}};};
-  if (doc.images === undefined) {if(gpuModel)reject();pairs(doc,()=>reject());manager.setURLModifier(()=>reject());return Object.assign(legacyBacking(input),{dispose,assertLoaded,ownsTexture,drain,cleanupOK,releaseEncoded:()=>false,ktx2Loader:undefined});}
+  if (doc.images === undefined) {if(gpuModel)reject();pairs(doc,()=>reject());manager.setURLModifier(()=>reject());return Object.assign(legacyBacking(input),{dispose,assertLoaded,ownsTexture,drain,cleanupOK,localBitmapRejectionConfirmed,releaseEncoded:()=>false,ktx2Loader:undefined});}
   if (doc.images !== undefined) {
     if (!Array.isArray(doc.images) || doc.images.length > 16 || !doc.images.length || view.getUint32(24+size,true) !== 0x004e4942 || view.getUint32(20+size,true) + start !== bytes.length || doc.buffers?.length !== 1 || Object.keys(doc.buffers[0]).some(k=>k!=='byteLength') || !Number.isSafeInteger(doc.buffers[0].byteLength) || doc.buffers[0].byteLength<1 || doc.buffers[0].byteLength>bytes.length-start || bytes.length-start-doc.buffers[0].byteLength>3) reject();
     const basis=pairs(doc,(i)=>{const im=doc.images[i],bv=doc.bufferViews?.[im?.bufferView],o=bv?.byteOffset??0,n=bv?.byteLength;if(!bv||bv.buffer!==0||!Number.isSafeInteger(o)||o<0||!Number.isSafeInteger(n)||n<1||o+n>doc.buffers[0].byteLength)reject();return bytes.subarray(start+o,start+o+n);});
@@ -96,7 +102,8 @@ export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, 
       for(const texture of fallback.textures){texture.source=pngIndices.indexOf(texture.source);delete texture.extensions;}
       if(!ordinaryPngRoleSet(fallback))reject();
     }
-    expectedTextures=doc.textures===undefined?doc.images.length:new Set(doc.textures.map((t: {source:number;extensions?:{KHR_texture_basisu?:{source:number}}})=>compressed&&t.extensions?.KHR_texture_basisu?t.extensions.KHR_texture_basisu.source:t.source)).size;
+    const expectedSources=doc.textures===undefined?undefined:new Set(doc.textures.map((t: {source:number;extensions?:{KHR_texture_basisu?:{source:number}}})=>compressed&&t.extensions?.KHR_texture_basisu?t.extensions.KHR_texture_basisu.source:t.source));
+    expectedTextures=expectedSources?.size??doc.images.length;
     const ordinary=ordinaryPngRoleSet(doc)&&doc.images.every((image:{bufferView:number})=>{const buffer=doc.bufferViews?.[image.bufferView],offset=buffer?.byteOffset??0,length=buffer?.byteLength;if(!buffer||buffer.buffer!==0||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||length<33||offset+length>doc.buffers[0].byteLength)return false;const png=bytes.subarray(start+offset,start+offset+length),header=new DataView(png.buffer,png.byteOffset,png.byteLength);return [137,80,78,71,13,10,26,10].every((b,i)=>png[i]===b)&&header.getUint32(8)===13&&new TextDecoder().decode(png.subarray(12,16))==='IHDR'&&png[24]===8&&png[25]===2;}),pixelLimit=(ordinary?12:2)*1024*1024,byteLimit=(ordinary?24:8)*1024*1024;
     phasedPng=ordinary&&doc.extensionsUsed===undefined&&doc.extensionsRequired===undefined&&doc.animations===undefined&&doc.skins===undefined&&doc.meshes.every((mesh:{primitives:Record<string,unknown>[]})=>mesh.primitives.every(primitive=>primitive.targets===undefined));
     if(acquiredTextures&&(compressed||doc.images.length!==acquiredTextures.length||!Array.isArray(doc.textures)||
@@ -121,6 +128,8 @@ export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, 
       }else if(!w||!h||w>2048||h>2048||pixels>pixelLimit||totalBytes>byteLimit||(ordinary||gpuModel)&&(png[24]!==8||png[25]!==2)||gpuModel&&(w!==512||h!==512))reject();
       // Loader handler matches an opaque model-local key; no general blob/data/http resource is allowed.
       const key = 'exhibitos-embedded-png-'+owned.size;
+      const trackLocalBitmap=localBitmapOutcomes&&!jpeg&&
+        (!expectedSources||expectedSources.has(doc.images.indexOf(image)))?localBitmapOutcomes:undefined;
       owned.add(key);
       image.uri = key; delete image.bufferView;
       const loader = {
@@ -132,10 +141,18 @@ export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, 
             let bitmap:ImageBitmap;
             try{
               const decoding=createImageBitmap(blob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'});
-              observation?.hash();bitmap=await decoding;
+              observation?.hash();
+              try{bitmap=await decoding;}
+              catch(error){
+                if(trackLocalBitmap&&!disposed&&ownedLocalBitmapCurrent?.()===true&&
+                  !(error instanceof DOMException&&error.name==='AbortError')&&trackLocalBitmap.get(key)!=='loaded')
+                  trackLocalBitmap.set(key,'rejected');
+                throw error;
+              }
             }catch(error){observation?.hash();observation?.settled('decoder-error',error);throw error;}
             observation?.settled('success');
             if(disposed||original&&(bitmap.width!==w||bitmap.height!==h)){attempt(()=>bitmap.close());throw Error('EMBEDDED_IMAGE_DISPOSED');}
+            trackLocalBitmap?.set(key,'loaded');
             bitmaps.add(bitmap);const texture=new three.Texture(bitmap);texture.needsUpdate=true;textures.add(texture);ownedTextures.add(texture);onLoad(texture);
           }).catch(error=>{childFailure('PNG',doc.images.indexOf(image),error);onError(error);}).finally(finish);
         }
@@ -146,7 +163,7 @@ export function embeddedPNGManager(manager: LoadingManager, input: ArrayBuffer, 
   const ktx2Loader=compressed?{load(url:string,onLoad:(texture:Texture)=>void,_progress:unknown,onError:(error:unknown)=>void){const data=compressedImages.get(url);if(!data||disposed){onError(Error('EXTERNAL_RESOURCE_REJECTED'));return;}const finish=track();let ended=false;const end=()=>{if(!ended){ended=true;finish();}};try{compressed.parse(data.slice().buffer,texture=>{try{if(disposed){attempt(()=>texture.dispose());onError(Error('EMBEDDED_IMAGE_DISPOSED'));return;}textures.add(texture);ownedTextures.add(texture);onLoad(texture);}finally{end();}},error=>{try{childFailure('KTX2',Number(url.slice('exhibitos-embedded-ktx2-'.length)),error);onError(error);}finally{end();}});}catch(error){try{childFailure('KTX2',Number(url.slice('exhibitos-embedded-ktx2-'.length)),error);onError(error);}finally{end();}}}}:undefined;
   manager.setURLModifier(url=>{if(owned.has(url))return url;if(gpuModel&&!disposed)throw Error('GPU_MODEL_EMBEDDED_URI_REJECTED');return reject();});
   const json=new TextEncoder().encode(JSON.stringify(doc)), padded=Math.ceil(json.length/4)*4, bin=bytes.subarray(start);if(padded>1048576||28+padded+bin.length>33554432)reject();const result=new ArrayBuffer(28+padded+bin.length), out=new Uint8Array(result), header=new DataView(result);header.setUint32(0,0x46546c67,true);header.setUint32(4,2,true);header.setUint32(8,out.length,true);header.setUint32(12,padded,true);header.setUint32(16,0x4e4f534a,true);out.fill(32,20,20+padded);out.set(json,20);header.setUint32(20+padded,bin.length,true);header.setUint32(24+padded,0x004e4942,true);out.set(bin,28+padded);
-  if(!phasedPng)return Object.assign(legacyBacking(result),{dispose,assertLoaded,ownsTexture,drain,cleanupOK,releaseEncoded:()=>false,ktx2Loader});
+  if(!phasedPng)return Object.assign(legacyBacking(result),{dispose,assertLoaded,ownsTexture,drain,cleanupOK,localBitmapRejectionConfirmed,releaseEncoded:()=>false,ktx2Loader});
   const backing=parsedPngBacking(manager,handlers,owned,assertLoaded,result);
-  return Object.assign(backing,{dispose,assertLoaded,ownsTexture,drain,retire(){backing.retireBacking();retire();},cleanupOK,ktx2Loader});
+  return Object.assign(backing,{dispose,assertLoaded,ownsTexture,drain,retire(){backing.retireBacking();retire();},cleanupOK,localBitmapRejectionConfirmed,ktx2Loader});
 }

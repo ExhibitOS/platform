@@ -483,15 +483,19 @@ export function retainEncodedBuffer(cache:MemoryAssetCache<ArrayBuffer>,key:stri
 }
 export type VerifiedAssetPhase='availability-precheck'|'asset-response-wait'|'asset-body'|'asset-integrity'|'availability-recheck';
 type VerifiedGlbIdentity=Readonly<{publicationId:string;revisionSha256:string;assetId:string;sha256:string;bytes:number}>;
-const verifiedGlbBuffers=new WeakMap<ArrayBuffer,VerifiedGlbIdentity>();
+type ShadowAssetMime='model/gltf-binary'|'image/png';
+const verifiedShadowAssetBuffers=new WeakMap<ArrayBuffer,VerifiedGlbIdentity & {mime:ShadowAssetMime}>();
 
-export async function isVerifiedPublicationGlb(buffer:ArrayBuffer,expected:VerifiedGlbIdentity) {
- const identity=verifiedGlbBuffers.get(buffer);
- if(!identity||identity.publicationId!==expected.publicationId||identity.revisionSha256!==expected.revisionSha256||
+export async function isVerifiedPublicationShadowAsset(buffer:ArrayBuffer,expected:VerifiedGlbIdentity,mime:ShadowAssetMime) {
+ const identity=verifiedShadowAssetBuffers.get(buffer);
+ if(!identity||identity.mime!==mime||identity.publicationId!==expected.publicationId||identity.revisionSha256!==expected.revisionSha256||
    identity.assetId!==expected.assetId||identity.sha256!==expected.sha256||identity.bytes!==expected.bytes||
    buffer.byteLength!==identity.bytes)return false;
  const actual=new Uint8Array(await crypto.subtle.digest('SHA-256',buffer));
  return Array.from(actual,value=>value.toString(16).padStart(2,'0')).join('')===identity.sha256;
+}
+export function isVerifiedPublicationGlb(buffer:ArrayBuffer,expected:VerifiedGlbIdentity) {
+ return isVerifiedPublicationShadowAsset(buffer,expected,'model/gltf-binary');
 }
 export async function fetchVerifiedAsset(input:{publicationId:string;revisionSha256:string;asset:{assetId:string;url:string;mime:string};inventory:{id:string;mime:string;sha256:string;bytes:number};signal:AbortSignal;fetcher?:typeof fetch;assetFetcher?:PublicationAssetFetcher;check?:()=>Promise<void>;maxBytes?:number;progress?:(loadedBytes:number)=>void;stage?:(phase:VerifiedAssetPhase)=>void}):Promise<ArrayBuffer> {
  const {publicationId,revisionSha256,asset,inventory,signal}=input,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -508,8 +512,9 @@ export async function fetchVerifiedAsset(input:{publicationId:string;revisionSha
  signal.throwIfAborted();if(length!==inventory.bytes)throw Error("ASSET_INTEGRITY");const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  input.stage?.('asset-integrity');
  const hash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(v=>v.toString(16).padStart(2,"0")).join("");if(hash!==inventory.sha256)throw Error("ASSET_INTEGRITY");input.stage?.('availability-recheck');await input.check?.();
- if(inventory.mime==='model/gltf-binary'&&!signal.aborted)verifiedGlbBuffers.set(bytes.buffer,Object.freeze({
-  publicationId,revisionSha256,assetId:asset.assetId,sha256:hash,bytes:length,
- }));
+ if((inventory.mime==='model/gltf-binary'||inventory.mime==='image/png')&&!signal.aborted)
+  verifiedShadowAssetBuffers.set(bytes.buffer,Object.freeze({
+   publicationId,revisionSha256,assetId:asset.assetId,sha256:hash,bytes:length,mime:inventory.mime,
+  }));
  return bytes.buffer;
 }

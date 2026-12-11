@@ -1,4 +1,5 @@
 import {selectedExhibitionViewerBudget} from './viewer/exhibition-budget';
+import {ordinaryStaticShadowPlaybackFor} from './viewer/static-shadow-private-playback';
 import type {EntranceReadiness} from './viewer/entrance-readiness';
 import { ViewerAnalytics } from './viewer/analytics';
 import {createPortal} from 'react-dom';
@@ -306,6 +307,7 @@ export function Viewer({
       <p className="viewer-intro">작품을 선택하면 설명과 자세한 모습을 볼 수 있어요. 공간 이동이 어려우면 아래 작품 목록을 이용하세요.</p>
       {immersive&&map&&<div className="viewer-map-host" hidden={!mapEnabled} inert={suspendNavigation||!mapEnabled||undefined} aria-hidden={suspendNavigation||!mapEnabled||undefined}><VisitorMap map={map} artworkStops={viewingPlanFor(publication.exhibition).stops} poseSource={mapPoseSource} previews={mapPreviews} destinations={mapDestinations} available={mapAvailable&&mapStageReady&&!suspendNavigation&&mapEnabled} travel={mapTravelState} onDetails={id=>{if(!mapEnabled)return;onMapAction?.();mapTravel?.cancel();viewingEntry.current?.prepare();viewingEntry.current?.commit(false);onArtworkSelect?.(id);}} onGo={(target,id)=>{if(!mapEnabled)return Promise.resolve(false);onMapAction?.();return mapTravel?.go(target,id)??Promise.resolve(false);}} onCancel={()=>mapTravel?.cancel()}/></div>}
       <GeometryPreview
+        staticShadowPlayback={ordinaryStaticShadowPlaybackFor(publication)}
         immersive={immersive}
         entranceMode={entranceMode}
         entranceReadiness={entranceReadiness}

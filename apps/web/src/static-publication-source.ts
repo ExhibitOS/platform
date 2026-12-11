@@ -331,6 +331,18 @@ async function loadVerifiedStaticPublication(previousIndex?: string,stageFetch?:
 }
 export async function loadStaticPublication(previousIndex?:string):Promise<PublicPublication>{return (await loadVerifiedStaticPublication(previousIndex)).publication;}
 
+/** Admit the optional companion only from the ordinary local Viewer loader. */
+export async function loadOrdinaryStaticPublication(signal:AbortSignal):Promise<PublicPublication>{
+ const {publication}=await loadVerifiedStaticPublication();
+ const source=currentStaticShadowSource(publication,publication.exhibition);
+ if(source&&!signal.aborted&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(globalThis.location?.origin??'')){
+  await import('./viewer/private-static-shadow-companions')
+   .then(({attachNativeStaticShadowCompanions})=>attachNativeStaticShadowCompanions(publication,source,signal))
+   .catch(()=>undefined);
+ }
+ return publication;
+}
+
 export async function loadOwnedStaticShadowCapturePublication(stageFetch:typeof fetch):Promise<PublicPublication>{
  return (await loadVerifiedStaticPublication(undefined,stageFetch)).publication;
 }
