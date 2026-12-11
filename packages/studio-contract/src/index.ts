@@ -308,3 +308,7 @@ export * from './track-spot-aim-binding.js';
 export * from './track-spot-articulated-profile.js';
 export * from './track-spot-aiming-resolver.js';
 export * from './static-room-indirect.js';
+export * from './static-shadow-bake.js';
+export * from './static-shadow-spot-coverage.js';
+export * from './static-shadow-spot-projection.js';
+export * from './static-shadow-sampling-policy.js';
