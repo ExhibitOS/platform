@@ -278,20 +278,22 @@ export async function exportStaticPublication({origin,publicationId,runtimeRoot,
   },{cancelled:()=>!current()});
   const observed=await observe(stage,signal,Object.freeze({...receipt}));
   if(typeof observed?.close!=='function')fail('STATIC_NATIVE_SHADOW_RESULT','output');
+  // Close must settle before finalization and takes priority if preparation also fails.
   let preparation;
   try{
-   preparation=await prepareOrdinaryStaticShadowOutput(stage,observed.observation,{
-    signal,current,verifyFinalOrdinarySource:async()=>{
-     await checkCurrentPublication();
-     return current();
-    },
-   },observed.plan);
-  }finally{
-   try{await observed.close();}
-   catch(error){
-    if(preparation?.status==='ready')preparation.retire();
-    throw error;
+   try{
+    preparation=await prepareOrdinaryStaticShadowOutput(stage,observed.observation,{
+     signal,current,verifyFinalOrdinarySource:async()=>{
+      await checkCurrentPublication();
+      return current();
+     },
+    },observed.plan);
+   }finally{
+    await observed.close();
    }
+  }catch(error){
+   if(preparation?.status==='ready')preparation.retire();
+   throw error;
   }
   if(preparation.status!=='ready')fail('STATIC_NATIVE_SHADOW_RESULT','output');
   const closure=await finalizeOrdinaryStaticShadowStage(stage,preparation,current);
